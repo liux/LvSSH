@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Platform">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
-  <img src="https://github.com/livx/LvSSH/actions/workflows/build.yml/badge.svg" alt="Build">
+  <img src="https://github.com/liux/LvSSH/actions/workflows/build.yml/badge.svg" alt="Build">
 </p>
 
 ---
@@ -50,7 +50,7 @@ LvSSH 是一款基于 Electron + React + xterm.js + ssh2 的现代化 SSH 客户
 
 ```bash
 # 克隆项目
-git clone https://github.com/livx/LvSSH.git
+git clone https://github.com/liux/LvSSH.git
 cd LvSSH
 
 # 安装依赖
@@ -101,7 +101,7 @@ LvSSH is a modern SSH client built with Electron + React + xterm.js + ssh2. It f
 
 ```bash
 # Clone
-git clone https://github.com/livx/LvSSH.git
+git clone https://github.com/liux/LvSSH.git
 cd LvSSH
 
 # Install
