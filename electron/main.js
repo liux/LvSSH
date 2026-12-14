@@ -299,6 +299,12 @@ const menuTemplate = [
       { label: '开发者工具', accelerator: 'F12', click: () => { mainWindow?.webContents.toggleDevTools(); } },
     ],
   },
+  {
+    label: '帮助',
+    submenu: [
+      { label: '关于 LvSSH', click: () => { mainWindow?.webContents.send('menu:about'); } },
+    ],
+  },
 ];
 
 Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));

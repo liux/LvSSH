@@ -57,6 +57,7 @@ const App: React.FC = () => {
   const [activeTabId, setActiveTabId] = useState<string>('');
   const [showConnect, setShowConnect] = useState(false);
   const [showKeyManager, setShowKeyManager] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const [sessions, setSessions] = useState<SSHConfig[]>([]);
   const [connectedSessions, setConnectedSessions] = useState<Set<string>>(new Set());
   const [sessionShells, setSessionShells] = useState<Map<string, boolean>>(new Map());
@@ -299,6 +300,9 @@ const App: React.FC = () => {
         case 'key-manager':
           setShowKeyManager(true);
           break;
+        case 'about':
+          setShowAbout(true);
+          break;
       }
     });
     return unsub;
@@ -318,7 +322,7 @@ const App: React.FC = () => {
           </button>
         </div>
         <div className="title-bar-center">
-          My SSH Tool
+          LvSSH
         </div>
         <div className="title-bar-right">
           <button className="win-btn" onClick={() => window.sshAPI.windowMinimize()} title="最小化">
@@ -451,6 +455,34 @@ const App: React.FC = () => {
       )}
       {showKeyManager && (
         <KeyManager onClose={() => setShowKeyManager(false)} />
+      )}
+      {showAbout && (
+        <div className="dialog-overlay" onClick={() => setShowAbout(false)}>
+          <div className="dialog about-dialog" onClick={e => e.stopPropagation()}>
+            <div className="about-logo">LvSSH</div>
+            <div className="about-version">v{window.sshAPI ? '1.0.0' : ''}1.0.0</div>
+            <div className="about-desc">全功能跨平台 SSH 客户端</div>
+            <div className="about-desc-en">Full-featured Cross-platform SSH Client</div>
+            <div className="about-tech">
+              <span>Electron 32</span>
+              <span>React 18</span>
+              <span>xterm.js 5</span>
+              <span>ssh2</span>
+            </div>
+            <div className="about-info">
+              <div className="about-row"><span>平台</span><span>{navigator.platform}</span></div>
+              <div className="about-row"><span>Node</span><span>Electron {typeof window !== 'undefined' ? '' : ''}</span></div>
+              <div className="about-row"><span>Chromium</span><span>{navigator.userAgent.match(/Chrome\/(\d+)/)?.[1] || '-'}</span></div>
+            </div>
+            <div className="about-footer">
+              <span>MIT License</span>
+              <a href="https://github.com/liux/LvSSH" onClick={e => { e.stopPropagation(); }} target="_blank" rel="noopener">github.com/liux/LvSSH</a>
+            </div>
+            <div className="dialog-actions" style={{ justifyContent: 'center' }}>
+              <button className="btn btn-primary" onClick={() => setShowAbout(false)}>确定</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
     </ErrorBoundary>

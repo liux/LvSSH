@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('sshAPI', {
     ipcRenderer.on('menu:next-tab', () => handler(null, 'next-tab'));
     ipcRenderer.on('menu:prev-tab', () => handler(null, 'prev-tab'));
     ipcRenderer.on('menu:key-manager', () => handler(null, 'key-manager'));
+    ipcRenderer.on('menu:about', () => handler(null, 'about'));
     return () => {
       ipcRenderer.removeAllListeners('menu:new-connection');
       ipcRenderer.removeAllListeners('menu:disconnect');
@@ -67,6 +68,7 @@ contextBridge.exposeInMainWorld('sshAPI', {
       ipcRenderer.removeAllListeners('menu:next-tab');
       ipcRenderer.removeAllListeners('menu:prev-tab');
       ipcRenderer.removeAllListeners('menu:key-manager');
+      ipcRenderer.removeAllListeners('menu:about');
     };
   },
 
