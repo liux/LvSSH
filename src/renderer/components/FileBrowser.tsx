@@ -25,6 +25,7 @@ interface FileBrowserProps {
   connected: boolean;
   onOpenEditor?: (sessionId: string, remotePath: string) => void;
   onOpenMonitor?: (sessionId: string) => void;
+  initialDirectory?: string;
 }
 
 /* ── inline confirm modal ── */
@@ -96,8 +97,8 @@ const PromptModal: React.FC<{
   );
 };
 
-const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenEditor, onOpenMonitor }) => {
-  const [path, setPath] = useState('/');
+const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenEditor, onOpenMonitor, initialDirectory }) => {
+  const [path, setPath] = useState(initialDirectory || '/');
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -283,8 +284,16 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
   }, [connected, sessionId]);
 
   useEffect(() => {
-    if (connected) loadDir('/');
+    if (connected) loadDir(initialDirectory || '/');
   }, [connected, sessionId]); // eslint-disable-line
+
+  /* Sync path when initialDirectory prop changes */
+  useEffect(() => {
+    if (initialDirectory && initialDirectory !== path) {
+      setPath(initialDirectory);
+      if (connected) loadDir(initialDirectory);
+    }
+  }, [initialDirectory]); // eslint-disable-line
 
   const handleClick = (f: FileEntry) => {
     if (isDir(f) && f.filename !== '.' && f.filename !== '..') {

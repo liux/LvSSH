@@ -63,6 +63,7 @@ interface SSHConfig {
   passphrase?: string;
   name: string;
   group?: string;
+  initialDirectory?: string;
 }
 
 interface FileEntry {

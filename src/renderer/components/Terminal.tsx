@@ -8,9 +8,10 @@ interface TerminalProps {
   sessionId: string;
   connected: boolean;
   error?: string;
+  initialDirectory?: string;
 }
 
-const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, error }) => {
+const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, error, initialDirectory }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -25,10 +26,16 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
     try {
       await window.sshAPI.spawnShell(sessionId, cols, rows);
       shellSpawned.current = true;
+      /* Auto-cd to initial directory */
+      if (initialDirectory && initialDirectory.trim()) {
+        setTimeout(() => {
+          window.sshAPI.write(sessionId, `cd ${initialDirectory}\n`);
+        }, 200);
+      }
     } catch (err) {
       console.error('shell spawn failed', err);
     }
-  }, [sessionId]);
+  }, [sessionId, initialDirectory]);
 
   useEffect(() => {
     if (connected) {

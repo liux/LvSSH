@@ -10,6 +10,7 @@ interface SSHConfig {
   passphrase?: string;
   name: string;
   group?: string;
+  initialDirectory?: string;
 }
 
 interface ConnectDialogProps {
@@ -28,6 +29,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
   const [passphrase, setPassphrase] = useState('');
   const [name, setName] = useState('');
   const [group, setGroup] = useState('默认');
+  const [initialDirectory, setInitialDirectory] = useState('');
   const [showPast, setShowPast] = useState(false);
   const [pastSessions, setPastSessions] = useState<SSHConfig[]>([]);
 
@@ -46,6 +48,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
       passphrase: authType === 'key' && passphrase ? passphrase : undefined,
       name: name || `${username}@${host}`,
       group: group !== '默认' ? group : undefined,
+      initialDirectory: initialDirectory || undefined,
     });
   };
 
@@ -57,6 +60,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
     if (s.password) { setAuthType('password'); setPassword(s.password); }
     if (s.privateKey) { setAuthType('key'); setPrivateKey(s.privateKey); }
     if (s.passphrase) setPassphrase(s.passphrase);
+    if (s.initialDirectory) setInitialDirectory(s.initialDirectory); else setInitialDirectory('');
   };
 
   return (
@@ -117,6 +121,11 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
                 <option>个人</option>
               </select>
             </div>
+          </div>
+
+          <div className="form-group">
+            <label>初始目录 (可选)</label>
+            <input type="text" value={initialDirectory} onChange={e => setInitialDirectory(e.target.value)} placeholder="如 /var/log，留空则为 home 目录" />
           </div>
 
           {/* Past sessions */}

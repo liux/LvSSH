@@ -380,6 +380,7 @@ const App: React.FC = () => {
                 connected={connectedSessions.has(sftpSessionId || tabs.find(t => t.id === activeTabId)?.sessionId || '')}
                 onOpenEditor={handleOpenEditor}
                 onOpenMonitor={handleOpenMonitor}
+                initialDirectory={sessions.find(s => s.id === (sftpSessionId || tabs.find(t => t.id === activeTabId)?.sessionId))?.initialDirectory}
               />
             )}
           </div>
@@ -413,12 +414,14 @@ const App: React.FC = () => {
                     sessionId={tab.sessionId}
                     connected={connectedSessions.has(tab.sessionId)}
                     error={errorMessages.get(tab.sessionId)}
+                    initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory}
                   />
                 )}
                 {tab.type === 'sftp' && (
                   <FileBrowser
                     sessionId={tab.sessionId}
                     connected={connectedSessions.has(tab.sessionId)}
+                    initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory}
                   />
                 )}
                 {tab.type === 'forward' && (
