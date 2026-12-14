@@ -17,9 +17,10 @@ interface ConnectDialogProps {
   sessions: SSHConfig[];
   onConnect: (config: SSHConfig) => void;
   onClose: () => void;
+  editSession?: SSHConfig | null;
 }
 
-const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onClose }) => {
+const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onClose, editSession }) => {
   const [host, setHost] = useState('');
   const [port, setPort] = useState(22);
   const [username, setUsername] = useState('root');
@@ -33,6 +34,22 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
   const [showPast, setShowPast] = useState(false);
   const [pastSessions, setPastSessions] = useState<SSHConfig[]>([]);
 
+  /* Pre-fill when editing */
+  useEffect(() => {
+    if (editSession) {
+      setHost(editSession.host);
+      setPort(editSession.port || 22);
+      setUsername(editSession.username);
+      setAuthType(editSession.password ? 'password' : editSession.privateKey ? 'key' : 'password');
+      setPassword(editSession.password || '');
+      setPrivateKey(editSession.privateKey || '');
+      setPassphrase(editSession.passphrase || '');
+      setName(editSession.name || '');
+      setGroup(editSession.group || '默认');
+      setInitialDirectory(editSession.initialDirectory || '');
+    }
+  }, [editSession]);
+
   useEffect(() => {
     setPastSessions(sessions.slice(0, 10));
   }, [sessions]);
@@ -40,6 +57,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onConnect({
+      id: editSession?.id,
       host,
       port,
       username,
@@ -66,7 +84,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
   return (
     <div className="dialog-overlay" onClick={onClose}>
       <div className="dialog" onClick={e => e.stopPropagation()}>
-        <h2>新建 SSH 连接</h2>
+        <h2>{editSession ? '编辑 SSH 会话' : '新建 SSH 连接'}</h2>
         <form onSubmit={handleSubmit}>
           <div className="form-row">
             <div className="form-group" style={{ flex: 3 }}>
@@ -157,7 +175,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
 
           <div className="dialog-actions">
             <button type="button" className="btn btn-cancel" onClick={onClose}>取消</button>
-            <button type="submit" className="btn btn-primary">连接</button>
+            <button type="submit" className="btn btn-primary">{editSession ? '保存' : '连接'}</button>
           </div>
         </form>
       </div>

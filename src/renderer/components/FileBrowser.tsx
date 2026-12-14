@@ -258,7 +258,45 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
   const formatSize = (size: number) => {
     if (size < 1024) return `${size} B`;
     if (size < 1048576) return `${(size / 1024).toFixed(1)} KB`;
-    return `${(size / 1048576).toFixed(1)} MB`;
+    if (size < 1073741824) return `${(size / 1048576).toFixed(1)} MB`;
+    return `${(size / 1073741824).toFixed(2)} GB`;
+  };
+
+  const formatPerms = (mode: number) => {
+    const m = mode & 0o170000;
+    let type = '-';
+    if (m === 0o040000) type = 'd';
+    else if (m === 0o120000) type = 'l';
+    else if (m === 0o020000) type = 'c';
+    else if (m === 0o060000) type = 'b';
+    else if (m === 0o010000) type = 'p';
+    else if (m === 0o140000) type = 's';
+    const rwx = (mask: number, specialBit: number, xChar: string) => {
+      const r = (mode & mask) ? 'r' : '-';
+      const w = (mode & (mask >> 1)) ? 'w' : '-';
+      let x = '-';
+      if (mode & specialBit) {
+        x = (mode & (mask >> 2)) ? xChar : xChar.toUpperCase();
+      } else {
+        x = (mode & (mask >> 2)) ? 'x' : '-';
+      }
+      return r + w + x;
+    };
+    return type + rwx(0o400, 0o4000, 's') + rwx(0o40, 0o2000, 's') + rwx(0o4, 0o1000, 't');
+  };
+
+  const formatDate = (mtime: number) => {
+    if (!mtime) return '-';
+    const d = new Date(mtime * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const formatOwner = (f: FileEntry) => {
+    const uid = f.attrs?.uid;
+    const gid = f.attrs?.gid;
+    if (uid === undefined && gid === undefined) return '-';
+    return `${uid ?? '?'}:${gid ?? '?'}`;
   };
 
   const loadDir = useCallback(async (dirPath: string) => {
@@ -379,19 +417,35 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
       <div className="file-list">
         {loading && <div style={{ textAlign: 'center', padding: 20 }}><span className="spinner" /></div>}
         {errorMsg && !loading && <div style={{ padding: 12, color: 'var(--danger)', fontSize: 13 }}>{errorMsg}</div>}
-        {!loading && !errorMsg && files.map(f => (
-          <div
-            key={f.filename}
-            className="file-item"
-            onClick={() => handleClick(f)}
-            onDoubleClick={() => handleDoubleClick(f)}
-            onContextMenu={e => handleContextMenu(e, f)}
-          >
-            <span className="icon">{isDir(f) ? '📁' : '📄'}</span>
-            <span>{f.filename}</span>
-            <span className="size">{!isDir(f) ? formatSize(f.attrs?.size || 0) : ''}</span>
-          </div>
-        ))}
+        {!loading && !errorMsg && (
+          <>
+            {/* Column headers */}
+            <div className="file-item file-header">
+              <span className="fi-icon"></span>
+              <span className="fi-name">名称</span>
+              <span className="fi-perms">权限</span>
+              <span className="fi-owner">所有者</span>
+              <span className="fi-size">大小</span>
+              <span className="fi-date">修改时间</span>
+            </div>
+            {files.map(f => (
+              <div
+                key={f.filename}
+                className="file-item"
+                onClick={() => handleClick(f)}
+                onDoubleClick={() => handleDoubleClick(f)}
+                onContextMenu={e => handleContextMenu(e, f)}
+              >
+                <span className="fi-icon">{isDir(f) ? '📁' : (f.attrs?.mode && (f.attrs.mode & 0o100) ? '⚡' : '📄')}</span>
+                <span className="fi-name">{f.filename}</span>
+                <span className="fi-perms">{f.attrs?.mode ? formatPerms(f.attrs.mode) : '-'}</span>
+                <span className="fi-owner">{formatOwner(f)}</span>
+                <span className="fi-size">{!isDir(f) ? formatSize(f.attrs?.size || 0) : '-'}</span>
+                <span className="fi-date">{formatDate(f.attrs?.mtime)}</span>
+              </div>
+            ))}
+          </>
+        )}
       </div>
 
       {/* Context menu */}

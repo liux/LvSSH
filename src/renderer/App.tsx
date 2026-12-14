@@ -56,6 +56,7 @@ const App: React.FC = () => {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('');
   const [showConnect, setShowConnect] = useState(false);
+  const [editSession, setEditSession] = useState<SSHConfig | null>(null);
   const [showKeyManager, setShowKeyManager] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [sessions, setSessions] = useState<SSHConfig[]>([]);
@@ -110,11 +111,11 @@ const App: React.FC = () => {
   const handleConnect = useCallback(async (config: SSHConfig) => {
     // Reuse existing ID when reconnecting from a saved session
     const sessionId = config.id || uuidv4();
-    try {
-      await window.sshAPI.connect(sessionId, config);
+    const isAlreadyConnected = connectedSessions.has(sessionId);
+    const isEditing = !!editSession;
 
-      // Terminal component will spawn shell after connect
-      // Save/update session
+    try {
+      // Save/update session first
       const saved = await window.sshAPI.saveSession({ ...config, id: sessionId });
       setSessions(prev => {
         const idx = prev.findIndex(s => s.id === sessionId);
@@ -126,19 +127,30 @@ const App: React.FC = () => {
         return [...prev, saved];
       });
 
+      // If editing a connected session, just save - don't reconnect
+      if (isEditing && isAlreadyConnected) {
+        setShowConnect(false);
+        setEditSession(null);
+        return;
+      }
+
+      await window.sshAPI.connect(sessionId, config);
       setConnectedSessions(prev => new Set(prev).add(sessionId));
 
-      // Open terminal tab
-      const tabId = uuidv4();
-      const tab: Tab = {
-        id: tabId,
-        sessionId,
-        title: config.name || `${config.username}@${config.host}`,
-        type: 'terminal',
-      };
-      setTabs(prev => [...prev, tab]);
-      setActiveTabId(tabId);
+      // Open terminal tab if not editing
+      if (!isEditing) {
+        const tabId = uuidv4();
+        const tab: Tab = {
+          id: tabId,
+          sessionId,
+          title: config.name || `${config.username}@${config.host}`,
+          type: 'terminal',
+        };
+        setTabs(prev => [...prev, tab]);
+        setActiveTabId(tabId);
+      }
       setShowConnect(false);
+      setEditSession(null);
       setErrorMessages(prev => {
         const next = new Map(prev);
         next.delete(sessionId);
@@ -147,7 +159,7 @@ const App: React.FC = () => {
     } catch (err: any) {
       setErrorMessages(prev => new Map(prev).set(sessionId, err.message || 'Connection failed'));
     }
-  }, []);
+  }, [connectedSessions, editSession]);
 
   const handleDisconnect = useCallback(async (sessionId: string) => {
     await window.sshAPI.disconnect(sessionId);
@@ -266,6 +278,11 @@ const App: React.FC = () => {
     setSessions(prev => [...prev, saved]);
   }, []);
 
+  const handleEdit = useCallback((config: SSHConfig) => {
+    setEditSession(config);
+    setShowConnect(true);
+  }, []);
+
   // Menu events (from Electron menu accelerators: Ctrl+N, Ctrl+W, Ctrl+Tab etc.)
   useEffect(() => {
     const unsub = window.sshAPI.onMenuEvent((action) => {
@@ -373,6 +390,7 @@ const App: React.FC = () => {
                 onNewConnection={() => setShowConnect(true)}
                 onNewTerminal={openTerminalTab}
                 onDuplicate={handleDuplicate}
+                onEdit={handleEdit}
               />
             ) : (
               <FileBrowser
@@ -453,7 +471,8 @@ const App: React.FC = () => {
         <ConnectDialog
           sessions={sessions}
           onConnect={handleConnect}
-          onClose={() => setShowConnect(false)}
+          onClose={() => { setShowConnect(false); setEditSession(null); }}
+          editSession={editSession}
         />
       )}
       {showKeyManager && (

@@ -26,6 +26,7 @@ interface SessionPanelProps {
   onNewConnection: () => void;
   onNewTerminal: (sessionId: string) => void;
   onDuplicate: (config: SSHConfig) => void;
+  onEdit: (config: SSHConfig) => void;
 }
 
 const SessionPanel: React.FC<SessionPanelProps> = ({
@@ -42,6 +43,7 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
   onNewConnection,
   onNewTerminal,
   onDuplicate,
+  onEdit,
 }) => {
   const [search, setSearch] = useState('');
   const [ctx, setCtx] = useState<{ s: SSHConfig; x: number; y: number } | null>(null);
@@ -162,6 +164,9 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
           <div className="ctx-sep" />
           <div className="ctx-menu-item" onClick={() => { onDuplicate(ctx.s); setCtx(null); }}>
             <span>📋</span> 复制会话
+          </div>
+          <div className="ctx-menu-item" onClick={() => { onEdit(ctx.s); setCtx(null); }}>
+            <span>✏️</span> 编辑
           </div>
           <div className="ctx-sep" />
           <div className="ctx-menu-item danger" onClick={() => { onDeleteSession(ctx.s.id!); setCtx(null); }}>
