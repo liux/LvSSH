@@ -52,7 +52,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LvSSH-${{ matrix.platform }}-${{ matrix.arch }}
-          path: release/*
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+            release/*.yml
+            release/*.blockmap
           if-no-files-found: ignore
 
   release:
@@ -69,6 +76,11 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: release/**/*
+          files: |
+            release/**/*.exe
+            release/**/*.dmg
+            release/**/*.zip
+            release/**/*.AppImage
+            release/**/*.deb
           draft: false
           generate_release_notes: true
