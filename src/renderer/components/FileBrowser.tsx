@@ -26,6 +26,7 @@ interface FileBrowserProps {
   onOpenEditor?: (sessionId: string, remotePath: string) => void;
   onOpenMonitor?: (sessionId: string) => void;
   initialDirectory?: string;
+  compact?: boolean;
 }
 
 /* ── inline confirm modal ── */
@@ -97,7 +98,7 @@ const PromptModal: React.FC<{
   );
 };
 
-const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenEditor, onOpenMonitor, initialDirectory }) => {
+const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenEditor, onOpenMonitor, initialDirectory, compact }) => {
   const [path, setPath] = useState(initialDirectory || '/');
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -414,10 +415,24 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
         {onOpenMonitor && <button className="tb-btn" onClick={() => onOpenMonitor(sessionId)} title="系统监控">📊</button>}
       </div>
 
-      <div className="file-list">
+      <div className={`file-list${compact ? ' file-list-compact' : ''}`}>
         {loading && <div style={{ textAlign: 'center', padding: 20 }}><span className="spinner" /></div>}
         {errorMsg && !loading && <div style={{ padding: 12, color: 'var(--danger)', fontSize: 13 }}>{errorMsg}</div>}
-        {!loading && !errorMsg && (
+        {!loading && !errorMsg && compact ? (
+          /* Compact sidebar view: only icon + filename */
+          files.map(f => (
+            <div
+              key={f.filename}
+              className="file-item-compact"
+              onClick={() => handleClick(f)}
+              onDoubleClick={() => handleDoubleClick(f)}
+              onContextMenu={e => handleContextMenu(e, f)}
+            >
+              <span className="fi-icon">{isDir(f) ? '📁' : (f.attrs?.mode && (f.attrs.mode & 0o100) ? '⚡' : '📄')}</span>
+              <span className="fi-name">{f.filename}</span>
+            </div>
+          ))
+        ) : !loading && !errorMsg && (
           <>
             {/* Column headers */}
             <div className="file-item file-header">

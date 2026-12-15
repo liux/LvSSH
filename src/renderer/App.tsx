@@ -399,6 +399,7 @@ const App: React.FC = () => {
                 onOpenEditor={handleOpenEditor}
                 onOpenMonitor={handleOpenMonitor}
                 initialDirectory={sessions.find(s => s.id === (sftpSessionId || tabs.find(t => t.id === activeTabId)?.sessionId))?.initialDirectory}
+                compact
               />
             )}
           </div>
@@ -433,6 +434,7 @@ const App: React.FC = () => {
                     connected={connectedSessions.has(tab.sessionId)}
                     error={errorMessages.get(tab.sessionId)}
                     initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory}
+                    quickCommands={sessions.find(s => s.id === tab.sessionId)?.quickCommands}
                   />
                 )}
                 {tab.type === 'sftp' && (
@@ -440,6 +442,8 @@ const App: React.FC = () => {
                     sessionId={tab.sessionId}
                     connected={connectedSessions.has(tab.sessionId)}
                     initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory}
+                    onOpenEditor={handleOpenEditor}
+                    onOpenMonitor={handleOpenMonitor}
                   />
                 )}
                 {tab.type === 'forward' && (

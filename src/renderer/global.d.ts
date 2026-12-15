@@ -53,6 +53,11 @@ declare global {
   }
 }
 
+interface QuickCommand {
+  name: string;
+  command: string;
+}
+
 interface SSHConfig {
   id?: string;
   host: string;
@@ -64,6 +69,7 @@ interface SSHConfig {
   name: string;
   group?: string;
   initialDirectory?: string;
+  quickCommands?: QuickCommand[];
 }
 
 interface FileEntry {

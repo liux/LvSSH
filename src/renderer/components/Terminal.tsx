@@ -1,22 +1,44 @@
-import React, { useEffect, useRef, useCallback } from 'react';
+import React, { useEffect, useRef, useCallback, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
+
+interface QuickCommand {
+  name: string;
+  command: string;
+}
 
 interface TerminalProps {
   sessionId: string;
   connected: boolean;
   error?: string;
   initialDirectory?: string;
+  quickCommands?: QuickCommand[];
 }
 
-const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, error, initialDirectory }) => {
+const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, error, initialDirectory, quickCommands }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const cmdInputRef = useRef<HTMLTextAreaElement>(null);
   const termRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const shellSpawned = useRef(false);
   const unsubRef = useRef<(() => void) | null>(null);
+  const [directExec, setDirectExec] = useState(true);
+
+  /* ── Quick command handler ── */
+  const handleQuickCmd = useCallback((qc: QuickCommand) => {
+    if (!qc.command) return;
+    if (directExec) {
+      // Always write to shell stream (shellSpawned just guards resize, not write)
+      window.sshAPI.write(sessionId, qc.command + '\n');
+    } else if (cmdInputRef.current) {
+      cmdInputRef.current.value = qc.command;
+      cmdInputRef.current.focus();
+      cmdInputRef.current.style.height = 'auto';
+      cmdInputRef.current.style.height = Math.min(300, cmdInputRef.current.scrollHeight) + 'px';
+    }
+  }, [sessionId, directExec]);
 
   /* ── Spawn shell after connect ── */
   const spawnShell = useCallback(async () => {
@@ -40,7 +62,6 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
   useEffect(() => {
     if (connected) {
       shellSpawned.current = false;
-      // Small delay for xterm to be ready
       const t = setTimeout(() => spawnShell(), 50);
       return () => clearTimeout(t);
     } else {
@@ -82,7 +103,6 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
     termRef.current = term;
     fitAddonRef.current = fitAddon;
 
-    /* Resize → SSH */
     const ro = new ResizeObserver(() => {
       fitAddon.fit();
       if (termRef.current && shellSpawned.current) {
@@ -91,14 +111,12 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
     });
     ro.observe(containerRef.current);
 
-    /* Terminal input → SSH */
     term.onData((data) => {
       if (shellSpawned.current) {
         window.sshAPI.write(sessionId, data);
       }
     });
 
-    /* SSH output → Terminal */
     const unsub = window.sshAPI.onData((sid, data) => {
       if (sid === sessionId && termRef.current) {
         termRef.current.write(data);
@@ -154,8 +172,28 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
           document.addEventListener('mouseup', onUp);
         }}
       />
-      <div className="cmd-panel" style={{ height: 60 }}>
+      <div className="cmd-panel" style={{ height: quickCommands && quickCommands.length > 0 ? 90 : 60 }}>
+        {quickCommands && quickCommands.length > 0 && (
+          <div className="qc-bar">
+            <label className="qc-checkbox" title="勾选=点击直接发送到Shell；不勾选=输入到下方命令框编辑">
+              <input type="checkbox" checked={directExec} onChange={e => setDirectExec(e.target.checked)} />
+              直接执行
+            </label>
+            {quickCommands.map((qc, i) => (
+              <button
+                key={i}
+                type="button"
+                className="qc-btn"
+                title={qc.command}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleQuickCmd(qc); }}
+              >
+                {qc.name || qc.command}
+              </button>
+            ))}
+          </div>
+        )}
         <textarea
+          ref={cmdInputRef}
           className="cmd-input"
           placeholder="在此粘贴命令 · Enter 发送 · Shift+Enter 换行"
           rows={1}
