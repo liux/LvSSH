@@ -3,6 +3,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
+import { useI18n } from '../i18n';
 
 interface QuickCommand {
   name: string;
@@ -18,6 +19,7 @@ interface TerminalProps {
 }
 
 const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, error, initialDirectory, quickCommands }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const cmdInputRef = useRef<HTMLTextAreaElement>(null);
   const termRef = useRef<XTerm | null>(null);
@@ -30,7 +32,6 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
   const handleQuickCmd = useCallback((qc: QuickCommand) => {
     if (!qc.command) return;
     if (directExec) {
-      // Always write to shell stream (shellSpawned just guards resize, not write)
       window.sshAPI.write(sessionId, qc.command + '\n');
     } else if (cmdInputRef.current) {
       cmdInputRef.current.value = qc.command;
@@ -48,7 +49,6 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
     try {
       await window.sshAPI.spawnShell(sessionId, cols, rows);
       shellSpawned.current = true;
-      /* Auto-cd to initial directory */
       if (initialDirectory && initialDirectory.trim()) {
         setTimeout(() => {
           window.sshAPI.write(sessionId, `cd ${initialDirectory}\n`);
@@ -135,7 +135,7 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
   if (error) {
     return (
       <div className="terminal-error">
-        <div style={{ fontSize: 18 }}>❌ 连接失败</div>
+        <div style={{ fontSize: 18 }}>{t('terminal.error')}</div>
         <div style={{ color: 'var(--text-muted)' }}>{error}</div>
       </div>
     );
@@ -144,7 +144,7 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
   if (!connected) {
     return (
       <div className="terminal-disconnected">
-        <div>未连接 · 双击侧边栏会话或新建连接</div>
+        <div>{t('terminal.disconnected')}</div>
       </div>
     );
   }
@@ -175,9 +175,9 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
       <div className="cmd-panel" style={{ height: quickCommands && quickCommands.length > 0 ? 90 : 60 }}>
         {quickCommands && quickCommands.length > 0 && (
           <div className="qc-bar">
-            <label className="qc-checkbox" title="勾选=点击直接发送到Shell；不勾选=输入到下方命令框编辑">
+            <label className="qc-checkbox" title={t('terminal.qc.tooltip')}>
               <input type="checkbox" checked={directExec} onChange={e => setDirectExec(e.target.checked)} />
-              直接执行
+              {t('terminal.qc.direct')}
             </label>
             {quickCommands.map((qc, i) => (
               <button
@@ -195,7 +195,7 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
         <textarea
           ref={cmdInputRef}
           className="cmd-input"
-          placeholder="在此粘贴命令 · Enter 发送 · Shift+Enter 换行"
+          placeholder={t('terminal.input.placeholder')}
           rows={1}
           onInput={e => {
             const el = e.target as HTMLTextAreaElement;

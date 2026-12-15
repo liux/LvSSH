@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useI18n } from '../i18n';
 
 interface SSHConfig {
   id?: string;
@@ -45,10 +46,10 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
   onDuplicate,
   onEdit,
 }) => {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [ctx, setCtx] = useState<{ s: SSHConfig; x: number; y: number } | null>(null);
 
-  // Close context menu on outside click
   useEffect(() => {
     if (!ctx) return;
     const close = () => setCtx(null);
@@ -63,7 +64,7 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
 
   const groups = new Map<string, SSHConfig[]>();
   for (const s of filtered) {
-    const g = s.group || '默认';
+    const g = s.group || t('session.group.default');
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g)!.push(s);
   }
@@ -73,7 +74,7 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
       <div style={{ padding: '4px 0' }}>
         <input
           type="text"
-          placeholder="搜索会话..."
+          placeholder={t('session.search')}
           value={search}
           onChange={e => setSearch(e.target.value)}
           style={{
@@ -90,12 +91,12 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
       </div>
       {filtered.length === 0 && (
         <div style={{ padding: 16, color: 'var(--text-muted)', fontSize: 13, textAlign: 'center' }}>
-          暂无会话 · 点击上方按钮新建
+          {t('session.empty')}
         </div>
       )}
       {[...groups.entries()].map(([groupName, sessions]) => (
         <div key={groupName} className="session-group">
-          {groupName !== '默认' && (
+          {groupName !== t('session.group.default') && (
             <div className="group-header">{groupName}</div>
           )}
           {sessions.map(s => (
@@ -124,14 +125,14 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
                 {connectedSessions.has(s.id!) ? (
                   <>
                     <button className="sa-btn" title="SFTP" onClick={() => onOpenSFTP(s.id!)}>📁</button>
-                    <button className="sa-btn" title="转发" onClick={() => onOpenForward(s.id!)}>🔗</button>
-                    <button className="sa-btn" title="系统监控" onClick={() => onOpenMonitor(s.id!)}>📊</button>
-                    <button className="sa-btn danger" title="断开" onClick={() => onDisconnect(s.id!)}>⏻</button>
+                    <button className="sa-btn" title="Forward" onClick={() => onOpenForward(s.id!)}>🔗</button>
+                    <button className="sa-btn" title="Monitor" onClick={() => onOpenMonitor(s.id!)}>📊</button>
+                    <button className="sa-btn danger" title={t('session.menu.disconnect')} onClick={() => onDisconnect(s.id!)}>⏻</button>
                   </>
                 ) : (
                   <>
-                    <button className="sa-btn" title="连接" onClick={() => onConnect(s)} style={{ color: 'var(--success)' }}>▶</button>
-                    <button className="sa-btn danger" title="删除" onClick={() => onDeleteSession(s.id!)}>🗑</button>
+                    <button className="sa-btn" title={t('session.menu.connect')} onClick={() => onConnect(s)} style={{ color: 'var(--success)' }}>▶</button>
+                    <button className="sa-btn danger" title={t('session.menu.delete')} onClick={() => onDeleteSession(s.id!)}>🗑</button>
                   </>
                 )}
               </div>
@@ -143,34 +144,34 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
         <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }} onClick={e => e.stopPropagation()}>
           {!connectedSessions.has(ctx.s.id!) ? (
             <div className="ctx-menu-item" onClick={() => { onConnect(ctx.s); setCtx(null); }}>
-              <span>▶</span> 连接
+              <span>▶</span> {t('session.menu.connect')}
             </div>
           ) : (
             <>
               <div className="ctx-menu-item" onClick={() => { onNewTerminal(ctx.s.id!); setCtx(null); }}>
-                <span>🖥</span> 新建终端
+                <span>🖥</span> {t('session.menu.newTerminal')}
               </div>
               <div className="ctx-menu-item" onClick={() => { onDisconnect(ctx.s.id!); setCtx(null); }}>
-                <span>⏻</span> 断开
+                <span>⏻</span> {t('session.menu.disconnect')}
               </div>
             </>
           )}
           <div className="ctx-menu-item" onClick={() => { onOpenSFTP(ctx.s.id!); setCtx(null); }}>
-            <span>📁</span> 文件管理
+            <span>📁</span> {t('session.menu.sftp')}
           </div>
           <div className="ctx-menu-item" onClick={() => { onOpenMonitor(ctx.s.id!); setCtx(null); }}>
-            <span>📊</span> 系统监控
+            <span>📊</span> {t('session.menu.monitor')}
           </div>
           <div className="ctx-sep" />
           <div className="ctx-menu-item" onClick={() => { onDuplicate(ctx.s); setCtx(null); }}>
-            <span>📋</span> 复制会话
+            <span>📋</span> {t('session.menu.duplicate')}
           </div>
           <div className="ctx-menu-item" onClick={() => { onEdit(ctx.s); setCtx(null); }}>
-            <span>✏️</span> 编辑
+            <span>✏️</span> {t('session.menu.edit')}
           </div>
           <div className="ctx-sep" />
           <div className="ctx-menu-item danger" onClick={() => { onDeleteSession(ctx.s.id!); setCtx(null); }}>
-            <span>🗑</span> 删除会话
+            <span>🗑</span> {t('session.menu.delete')}
           </div>
         </div>
       )}

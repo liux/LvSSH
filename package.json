@@ -1,6 +1,6 @@
 {
   "name": "lvssh",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "LvSSH - 全功能跨平台 SSH 客户端 / Full-featured cross-platform SSH client",
   "author": "liux <wosliuxiang@hotmail.com>",
   "license": "MIT",

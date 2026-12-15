@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import { useI18n } from '../i18n';
 
 const EDITABLE_EXTS = new Set([
   '.txt', '.log', '.cfg', '.conf', '.ini', '.yaml', '.yml', '.json', '.xml',
@@ -34,7 +35,9 @@ const ConfirmModal: React.FC<{
   message: string;
   onOk: () => void;
   onCancel: () => void;
-}> = ({ message, onOk, onCancel }) => {
+  okText?: string;
+  cancelText?: string;
+}> = ({ message, onOk, onCancel, okText, cancelText }) => {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Enter') onOk();
@@ -48,8 +51,8 @@ const ConfirmModal: React.FC<{
       <div className="dialog prompt-dialog" onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
         <div style={{ marginBottom: 16, fontSize: 14, lineHeight: 1.5 }}>{message}</div>
         <div className="dialog-actions">
-          <button className="btn btn-cancel" onClick={onCancel}>取消</button>
-          <button className="btn btn-danger" onClick={onOk} autoFocus>确定</button>
+          <button className="btn btn-cancel" onClick={onCancel}>{cancelText}</button>
+          <button className="btn btn-danger" onClick={onOk} autoFocus>{okText}</button>
         </div>
       </div>
     </div>
@@ -63,14 +66,14 @@ const PromptModal: React.FC<{
   placeholder?: string;
   onOk: (value: string) => void;
   onCancel: () => void;
-}> = ({ title, defaultValue, placeholder, onOk, onCancel }) => {
+  okText?: string;
+  cancelText?: string;
+}> = ({ title, defaultValue, placeholder, onOk, onCancel, okText, cancelText }) => {
   const [v, setV] = useState(defaultValue || '');
   const ref = useRef<HTMLInputElement>(null);
-  // useLayoutEffect fires synchronously after DOM commit – no gap for focus steal
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // Force focus even if something tries to prevent it
     el.focus({ preventScroll: true });
     el.select();
   }, []);
@@ -90,8 +93,8 @@ const PromptModal: React.FC<{
           onKeyDown={e => { if (e.key === 'Enter') submit(); if (e.key === 'Escape') onCancel(); }}
         />
         <div className="dialog-actions" style={{ marginTop: 14 }}>
-          <button className="btn btn-cancel" onClick={onCancel}>取消</button>
-          <button className="btn btn-primary" onClick={submit}>确定</button>
+          <button className="btn btn-cancel" onClick={onCancel}>{cancelText}</button>
+          <button className="btn btn-primary" onClick={submit}>{okText}</button>
         </div>
       </div>
     </div>
@@ -99,12 +102,12 @@ const PromptModal: React.FC<{
 };
 
 const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenEditor, onOpenMonitor, initialDirectory, compact }) => {
+  const { t } = useI18n();
   const [path, setPath] = useState(initialDirectory || '/');
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  /* context menu – f is optional (absent = background right-click) */
   const [ctx, setCtx] = useState<{ f?: FileEntry; x: number; y: number } | null>(null);
 
   const [prompt, setPrompt] = useState<{ title: string; dv: string; placeholder?: string } | null>(null);
@@ -122,7 +125,6 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
     toastTimer.current = setTimeout(() => setToast(''), 4000);
   }, []);
 
-  /* close context menu on outside click / scroll */
   useEffect(() => {
     if (!ctx) return;
     const close = () => setCtx(null);
@@ -135,120 +137,99 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
     };
   }, [ctx]);
 
-  /* Execute an action directly (no deferral needed – PromptModal is async React state) */
   const executeAction = (action: string, f?: FileEntry) => {
-    // Force PromptModal remount by bumping key for prompt-triggering actions
     if (['newfile', 'newdir', 'rename', 'move', 'chmod'].includes(action)) {
       promptKeyRef.current++;
     }
 
-    // ── background actions (no file) ──
     if (!f) {
       switch (action) {
         case 'newfile':
-          setPrompt({ title: '新建文件', dv: '', placeholder: '文件名' });
+          setPrompt({ title: t('file.prompt.newfile'), dv: '', placeholder: t('file.prompt.filename') });
           promptCbRef.current = (name: string) => {
             setPrompt(null);
             if (name) window.sshAPI.sftpWriteFile(sessionId, joinPath(name), '')
               .then(() => loadDir(path))
-              .catch(err => showToast('创建失败: ' + (err.message || err)));
+              .catch(err => showToast(`${t('file.toast.createFail')}: ` + (err.message || err)));
           };
           break;
         case 'newdir':
-          setPrompt({ title: '新建目录', dv: '', placeholder: '目录名' });
+          setPrompt({ title: t('file.prompt.newdir'), dv: '', placeholder: t('file.prompt.dirname') });
           promptCbRef.current = (name: string) => {
             setPrompt(null);
             if (name) window.sshAPI.sftpMkdir(sessionId, joinPath(name))
               .then(() => loadDir(path))
-              .catch(err => showToast('创建失败: ' + (err.message || err)));
+              .catch(err => showToast(`${t('file.toast.createFail')}: ` + (err.message || err)));
           };
           break;
-        case 'upload':
-          handleUpload();
-          break;
-        case 'refresh':
-          loadDir(path);
-          break;
-        case 'copypath':
-          navigator.clipboard.writeText(path).catch(() => {});
-          break;
+        case 'upload': handleUpload(); break;
+        case 'refresh': loadDir(path); break;
+        case 'copypath': navigator.clipboard.writeText(path).catch(() => {}); break;
       }
       return;
     }
 
-    // ── file-specific actions ──
     const fullPath = joinPath(f.filename);
     switch (action) {
-      case 'edit':
-        onOpenEditor?.(sessionId, fullPath);
-        break;
-      case 'download':
-        handleDownload(f);
-        break;
+      case 'edit': onOpenEditor?.(sessionId, fullPath); break;
+      case 'download': handleDownload(f); break;
       case 'rename':
-        setPrompt({ title: '重命名', dv: f.filename });
+        setPrompt({ title: t('file.prompt.rename'), dv: f.filename });
         promptCbRef.current = (newName: string) => {
           setPrompt(null);
           if (newName && newName !== f.filename) {
             const newPath = `${path}/${newName}`.replace(/\/+/g, '/');
             window.sshAPI.sftpRename(sessionId, fullPath, newPath)
               .then(() => loadDir(path))
-              .catch(err => showToast('重命名失败: ' + (err.message || err)));
+              .catch(err => showToast(`${t('file.toast.renameFail')}: ` + (err.message || err)));
           }
         };
         break;
       case 'move':
-        setPrompt({ title: '移动到', dv: path, placeholder: '目标目录路径' });
+        setPrompt({ title: t('file.prompt.move'), dv: path, placeholder: t('file.prompt.move.hint') });
         promptCbRef.current = (dest: string) => {
           setPrompt(null);
           if (dest && dest !== path) {
             const destPath = `${dest}/${f.filename}`.replace(/\/+/g, '/');
             window.sshAPI.sftpRename(sessionId, fullPath, destPath)
               .then(() => loadDir(path))
-              .catch(err => showToast('移动失败: ' + (err.message || err)));
+              .catch(err => showToast(`${t('file.toast.moveFail')}: ` + (err.message || err)));
           }
         };
         break;
       case 'chmod': {
         const perms = f.attrs?.mode ? ((f.attrs.mode & 0o777).toString(8)) : '???';
-        setPrompt({ title: `权限 (当前: ${perms})`, dv: perms, placeholder: '八进制, 如 755' });
+        setPrompt({ title: `${t('file.prompt.chmod')}${perms})`, dv: perms, placeholder: t('file.prompt.chmod.hint') });
         promptCbRef.current = (newPerms: string) => {
           setPrompt(null);
           if (newPerms && /^[0-7]{3}$/.test(newPerms)) {
             window.sshAPI.sftpChmod(sessionId, fullPath, parseInt(newPerms, 8))
               .then(() => loadDir(path))
-              .catch(err => showToast('改权限失败: ' + (err.message || err)));
+              .catch(err => showToast(`${t('file.toast.chmodFail')}: ` + (err.message || err)));
           } else if (newPerms) {
-            showToast('权限格式错误，请输入 3 位八进制数字 (如 755, 644)');
+            showToast(t('file.toast.chmodFormat'));
           }
         };
         break;
       }
       case 'newfile':
-        setPrompt({ title: '新建文件', dv: '', placeholder: '文件名' });
+        setPrompt({ title: t('file.prompt.newfile'), dv: '', placeholder: t('file.prompt.filename') });
         promptCbRef.current = (name: string) => {
           setPrompt(null);
           if (name) {
             window.sshAPI.sftpWriteFile(sessionId, joinPath(name), '')
               .then(() => loadDir(path))
-              .catch(err => showToast('创建失败: ' + (err.message || err)));
+              .catch(err => showToast(`${t('file.toast.createFail')}: ` + (err.message || err)));
           }
         };
         break;
-      case 'copypath':
-        navigator.clipboard.writeText(fullPath).catch(() => {});
-        break;
-      case 'delete':
-        handleDeleteConfirm(f);
-        break;
-      case 'openDir':
-        loadDir(fullPath);
-        break;
+      case 'copypath': navigator.clipboard.writeText(fullPath).catch(() => {}); break;
+      case 'delete': handleDeleteConfirm(f); break;
+      case 'openDir': loadDir(fullPath); break;
     }
   };
 
   const isDir = (f: FileEntry) => {
-    // Check mode bits first, fallback to longname prefix
     if (f.attrs?.mode && (f.attrs.mode & 0o40000) !== 0) return true;
     if (f.longname && f.longname.startsWith('d')) return true;
     return false;
@@ -326,7 +307,6 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
     if (connected) loadDir(initialDirectory || '/');
   }, [connected, sessionId]); // eslint-disable-line
 
-  /* Sync path when initialDirectory prop changes */
   useEffect(() => {
     if (initialDirectory && initialDirectory !== path) {
       setPath(initialDirectory);
@@ -380,46 +360,44 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
 
   const handleDeleteConfirm = (f: FileEntry) => {
     if (f.filename === '.' || f.filename === '..') return;
-    setConfirmMsg(`确定删除 ${f.filename}？`);
+    setConfirmMsg(`${t('file.confirm.delete')} ${f.filename}?`);
     confirmOkRef.current = () => {
       setConfirmMsg('');
       window.sshAPI.sftpDelete(sessionId, joinPath(f.filename), isDir(f))
         .then(() => loadDir(path))
-        .catch(err => showToast(`删除失败: ${err.message || err}`));
+        .catch(err => showToast(`${t('file.toast.deleteFail')}: ${err.message || err}`));
     };
   };
 
   if (!connected) {
-    return <div className="terminal-disconnected">未连接 · 先连接 SSH 会话</div>;
+    return <div className="terminal-disconnected">{t('filebrowser.disconnected')}</div>;
   }
 
   return (
     <div className="file-browser"
       onContextMenu={e => {
-        // Only show background menu when clicking empty space, not on a file-item
         const target = e.target as HTMLElement;
         if (target.closest('.file-item') || target.closest('.file-browser-toolbar')) return;
         e.preventDefault();
         setCtx({ x: Math.min(e.clientX, window.innerWidth - 180), y: Math.min(e.clientY, window.innerHeight - 200) });
       }}>
       <div className="file-browser-toolbar">
-        <button className="tb-btn" onClick={() => loadDir(path)} title="刷新">🔄</button>
+        <button className="tb-btn" onClick={() => loadDir(path)} title={t('filebrowser.refresh')}>🔄</button>
         <button className="tb-btn" onClick={() => {
           const parent = path.split('/').slice(0, -1).join('/') || '/';
           loadDir(parent);
-        }} title="上级目录">⬆</button>
+        }} title={t('filebrowser.parent')}>⬆</button>
         <input className="file-path" value={path} onChange={e => setPath(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') loadDir(path); }} />
-        <button className="tb-btn" onClick={handleUpload} title="上传">📤</button>
-        <button className="tb-btn" onClick={() => handleContextAction('newdir')} title="新建目录">📁+</button>
-        {onOpenMonitor && <button className="tb-btn" onClick={() => onOpenMonitor(sessionId)} title="系统监控">📊</button>}
+        <button className="tb-btn" onClick={handleUpload} title={t('filebrowser.upload')}>📤</button>
+        <button className="tb-btn" onClick={() => handleContextAction('newdir')} title={t('filebrowser.newdir')}>📁+</button>
+        {onOpenMonitor && <button className="tb-btn" onClick={() => onOpenMonitor(sessionId)} title={t('filebrowser.monitor')}>📊</button>}
       </div>
 
       <div className={`file-list${compact ? ' file-list-compact' : ''}`}>
         {loading && <div style={{ textAlign: 'center', padding: 20 }}><span className="spinner" /></div>}
         {errorMsg && !loading && <div style={{ padding: 12, color: 'var(--danger)', fontSize: 13 }}>{errorMsg}</div>}
         {!loading && !errorMsg && compact ? (
-          /* Compact sidebar view: only icon + filename */
           files.map(f => (
             <div
               key={f.filename}
@@ -434,14 +412,13 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
           ))
         ) : !loading && !errorMsg && (
           <>
-            {/* Column headers */}
             <div className="file-item file-header">
               <span className="fi-icon"></span>
-              <span className="fi-name">名称</span>
-              <span className="fi-perms">权限</span>
-              <span className="fi-owner">所有者</span>
-              <span className="fi-size">大小</span>
-              <span className="fi-date">修改时间</span>
+              <span className="fi-name">{t('file.col.name')}</span>
+              <span className="fi-perms">{t('file.col.perms')}</span>
+              <span className="fi-owner">{t('file.col.owner')}</span>
+              <span className="fi-size">{t('file.col.size')}</span>
+              <span className="fi-date">{t('file.col.date')}</span>
             </div>
             {files.map(f => (
               <div
@@ -463,74 +440,70 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
         )}
       </div>
 
-      {/* Context menu */}
       {ctx && ctx.f ? (
-        /* ── file context menu ── */
         <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }}
           onClick={e => { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); }}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); }}>
           {!isDir(ctx.f) && canEdit(ctx.f.filename) && onOpenEditor && (
             <div className="ctx-menu-item" onClick={() => handleContextAction('edit', ctx.f!)}>
-              <span>📝</span> 编辑
+              <span>📝</span> {t('file.menu.edit')}
             </div>
           )}
           {!isDir(ctx.f) && (
             <div className="ctx-menu-item" onClick={() => handleContextAction('download', ctx.f!)}>
-              <span>⬇</span> 下载
+              <span>⬇</span> {t('file.menu.download')}
             </div>
           )}
           <div className="ctx-sep" />
           <div className="ctx-menu-item" onClick={() => handleContextAction('rename', ctx.f!)}>
-            <span>✏️</span> 重命名
+            <span>✏️</span> {t('file.menu.rename')}
           </div>
           <div className="ctx-menu-item" onClick={() => handleContextAction('move', ctx.f!)}>
-            <span>📦</span> 移动
+            <span>📦</span> {t('file.menu.move')}
           </div>
           <div className="ctx-menu-item" onClick={() => handleContextAction('copypath', ctx.f!)}>
-            <span>📋</span> 复制路径
+            <span>📋</span> {t('file.menu.copypath')}
           </div>
           <div className="ctx-menu-item" onClick={() => handleContextAction('chmod', ctx.f!)}>
-            <span>🔐</span> 权限
+            <span>🔐</span> {t('file.menu.chmod')}
           </div>
           <div className="ctx-sep" />
           <div className="ctx-menu-item" onClick={() => handleContextAction('newfile', ctx.f!)}>
-            <span>📄+</span> 新建文件
+            <span>📄+</span> {t('file.menu.newfile')}
           </div>
           {isDir(ctx.f) && ctx.f.filename !== '.' && ctx.f.filename !== '..' && (
             <div className="ctx-menu-item" onClick={() => handleContextAction('openDir', ctx.f!)}>
-              <span>📂</span> 打开目录
+              <span>📂</span> {t('file.menu.opendir')}
             </div>
           )}
           <div className="ctx-sep" />
           <div className="ctx-menu-item danger" onClick={() => handleContextAction('delete', ctx.f!)}>
-            <span>🗑</span> 删除
+            <span>🗑</span> {t('file.menu.delete')}
           </div>
         </div>
       ) : ctx ? (
-        /* ── background (empty area) context menu ── */
         <div className="ctx-menu" style={{ left: ctx.x, top: ctx.y }}
           onClick={e => { e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); }}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); }}>
           <div className="ctx-menu-item" onClick={() => handleContextAction('newfile')}>
-            <span>📄+</span> 新建文件
+            <span>📄+</span> {t('file.menu.bg.newfile')}
           </div>
           <div className="ctx-menu-item" onClick={() => handleContextAction('newdir')}>
-            <span>📁+</span> 新建目录
+            <span>📁+</span> {t('file.menu.bg.newdir')}
           </div>
           <div className="ctx-menu-item" onClick={() => handleContextAction('upload')}>
-            <span>📤</span> 上传文件
+            <span>📤</span> {t('file.menu.bg.upload')}
           </div>
           <div className="ctx-menu-item" onClick={() => handleContextAction('copypath')}>
-            <span>📋</span> 复制当前路径
+            <span>📋</span> {t('file.menu.bg.copypath')}
           </div>
           <div className="ctx-sep" />
           <div className="ctx-menu-item" onClick={() => handleContextAction('refresh')}>
-            <span>🔄</span> 刷新
+            <span>🔄</span> {t('file.menu.bg.refresh')}
           </div>
         </div>
       ) : null}
 
-      {/* Inline prompt modal */}
       {prompt && (
         <PromptModal
           key={promptKeyRef.current}
@@ -539,19 +512,21 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
           placeholder={prompt.placeholder}
           onOk={v => promptCbRef.current?.(v)}
           onCancel={() => { setPrompt(null); promptCbRef.current = null; }}
+          okText={t('dialog.confirm')}
+          cancelText={t('dialog.cancel')}
         />
       )}
 
-      {/* Inline confirm modal */}
       {confirmMsg && (
         <ConfirmModal
           message={confirmMsg}
           onOk={() => confirmOkRef.current?.()}
           onCancel={() => { setConfirmMsg(''); confirmOkRef.current = null; }}
+          okText={t('dialog.confirm')}
+          cancelText={t('dialog.cancel')}
         />
       )}
 
-      {/* Toast notification */}
       {toast && (
         <div className="toast">{toast}</div>
       )}

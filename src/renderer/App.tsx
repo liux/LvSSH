@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { I18nProvider, useI18n } from './i18n';
 import SessionPanel from './components/SessionPanel';
 import Terminal from './components/Terminal';
 import ConnectDialog from './components/ConnectDialog';
@@ -43,8 +44,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, Error
     if (this.state.hasError) {
       return (
         <div className="terminal-error">
-          <div>❌ 组件崩溃</div>
-          <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>{this.state.error?.message}</div>
+          <div>{this.state.error?.message}</div>
         </div>
       );
     }
@@ -53,6 +53,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, Error
 }
 
 const App: React.FC = () => {
+  const { t, lang, setLang } = useI18n();
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('');
   const [showConnect, setShowConnect] = useState(false);
@@ -69,24 +70,18 @@ const App: React.FC = () => {
   const cleanupRef = useRef<(() => void) | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
 
-  // Listen for window maximize state
   useEffect(() => {
     return window.sshAPI.onWindowMaximized(setIsMaximized);
   }, []);
 
-  // Load sessions on mount
   useEffect(() => {
     window.sshAPI.listSessions().then(setSessions);
   }, []);
 
-  // Listen for SSH events
   useEffect(() => {
     const unsubs: (() => void)[] = [];
-
     unsubs.push(window.sshAPI.onData((sessionId, data) => {
-      // handled by Terminal component
     }));
-
     unsubs.push(window.sshAPI.onError((sessionId, msg) => {
       setErrorMessages(prev => new Map(prev).set(sessionId, msg));
       setConnectedSessions(prev => {
@@ -95,7 +90,6 @@ const App: React.FC = () => {
         return next;
       });
     }));
-
     unsubs.push(window.sshAPI.onClosed((sessionId) => {
       setConnectedSessions(prev => {
         const next = new Set(prev);
@@ -103,19 +97,16 @@ const App: React.FC = () => {
         return next;
       });
     }));
-
     cleanupRef.current = () => unsubs.forEach(fn => fn());
     return () => { cleanupRef.current?.(); };
   }, []);
 
   const handleConnect = useCallback(async (config: SSHConfig) => {
-    // Reuse existing ID when reconnecting from a saved session
     const sessionId = config.id || uuidv4();
     const isAlreadyConnected = connectedSessions.has(sessionId);
     const isEditing = !!editSession;
 
     try {
-      // Save/update session first
       const saved = await window.sshAPI.saveSession({ ...config, id: sessionId });
       setSessions(prev => {
         const idx = prev.findIndex(s => s.id === sessionId);
@@ -127,7 +118,6 @@ const App: React.FC = () => {
         return [...prev, saved];
       });
 
-      // If editing a connected session, just save - don't reconnect
       if (isEditing && isAlreadyConnected) {
         setShowConnect(false);
         setEditSession(null);
@@ -137,7 +127,6 @@ const App: React.FC = () => {
       await window.sshAPI.connect(sessionId, config);
       setConnectedSessions(prev => new Set(prev).add(sessionId));
 
-      // Open terminal tab if not editing
       if (!isEditing) {
         const tabId = uuidv4();
         const tab: Tab = {
@@ -195,7 +184,7 @@ const App: React.FC = () => {
     const tab: Tab = {
       id: tabId,
       sessionId,
-      title: `🔗 Forward`,
+      title: '🔗 Forward',
       type: 'forward',
     };
     setTabs(prev => [...prev, tab]);
@@ -211,7 +200,6 @@ const App: React.FC = () => {
       type: 'editor',
       editorPath: remotePath,
     };
-    // Avoid duplicate editor tabs for the same file
     setTabs(prev => {
       if (prev.some(t => t.type === 'editor' && t.editorPath === remotePath && t.sessionId === sessionId)) {
         return prev;
@@ -226,7 +214,7 @@ const App: React.FC = () => {
     const tab: Tab = {
       id: tabId,
       sessionId,
-      title: `📊 系统监控`,
+      title: lang === 'zh-CN' ? '📊 系统监控' : '📊 Monitor',
       type: 'monitor',
     };
     setTabs(prev => {
@@ -236,7 +224,7 @@ const App: React.FC = () => {
       return [...prev, tab];
     });
     setActiveTabId(tabId);
-  }, []);
+  }, [lang]);
 
   const handleCloseTab = useCallback(async (tabId: string) => {
     const tab = tabs.find(t => t.id === tabId);
@@ -261,35 +249,32 @@ const App: React.FC = () => {
     const tab: Tab = {
       id: tabId,
       sessionId,
-      title: session?.name || `终端 (${sessionId.slice(0, 8)})`,
+      title: session?.name || (lang === 'zh-CN' ? `终端 (${sessionId.slice(0, 8)})` : `Terminal (${sessionId.slice(0, 8)})`),
       type: 'terminal',
     };
     setTabs(prev => [...prev, tab]);
     setActiveTabId(tabId);
-  }, [sessions]);
+  }, [sessions, lang]);
 
   const handleDuplicate = useCallback(async (config: SSHConfig) => {
     const newConfig = {
       ...config,
       id: undefined,
-      name: (config.name || '') + ' (副本)',
+      name: (config.name || '') + (lang === 'zh-CN' ? ' (副本)' : ' (Copy)'),
     };
     const saved = await window.sshAPI.saveSession(newConfig);
     setSessions(prev => [...prev, saved]);
-  }, []);
+  }, [lang]);
 
   const handleEdit = useCallback((config: SSHConfig) => {
     setEditSession(config);
     setShowConnect(true);
   }, []);
 
-  // Menu events (from Electron menu accelerators: Ctrl+N, Ctrl+W, Ctrl+Tab etc.)
   useEffect(() => {
     const unsub = window.sshAPI.onMenuEvent((action) => {
       switch (action) {
-        case 'new-connection':
-          setShowConnect(true);
-          break;
+        case 'new-connection': setShowConnect(true); break;
         case 'disconnect': {
           const activeTab = tabs.find(t => t.id === activeTabId);
           if (activeTab && connectedSessions.has(activeTab.sessionId)) {
@@ -297,62 +282,47 @@ const App: React.FC = () => {
           }
           break;
         }
-        case 'close-tab':
-          if (activeTabId) handleCloseTab(activeTabId);
-          break;
+        case 'close-tab': if (activeTabId) handleCloseTab(activeTabId); break;
         case 'next-tab': {
           const curIdx = tabs.findIndex(t => t.id === activeTabId);
-          if (curIdx >= 0 && tabs.length > 1) {
-            setActiveTabId(tabs[(curIdx + 1) % tabs.length].id);
-          }
+          if (curIdx >= 0 && tabs.length > 1) setActiveTabId(tabs[(curIdx + 1) % tabs.length].id);
           break;
         }
         case 'prev-tab': {
           const curIdx = tabs.findIndex(t => t.id === activeTabId);
-          if (curIdx >= 0 && tabs.length > 1) {
-            setActiveTabId(tabs[(curIdx - 1 + tabs.length) % tabs.length].id);
-          }
+          if (curIdx >= 0 && tabs.length > 1) setActiveTabId(tabs[(curIdx - 1 + tabs.length) % tabs.length].id);
           break;
         }
-        case 'key-manager':
-          setShowKeyManager(true);
-          break;
-        case 'about':
-          setShowAbout(true);
-          break;
+        case 'key-manager': setShowKeyManager(true); break;
+        case 'about': setShowAbout(true); break;
       }
     });
     return unsub;
   }, [tabs, activeTabId, connectedSessions, handleDisconnect, handleCloseTab]);
 
   return (
-    <ErrorBoundary>
     <div className="app">
-      {/* Custom frameless title bar */}
       <div className="title-bar">
         <div className="title-bar-left">
-          <button className="tb-btn" onClick={() => setShowConnect(true)} title="新建连接">
-            + 新建连接
-          </button>
-          <button className="tb-btn" onClick={() => setShowKeyManager(true)} title="密钥管理">
-            🔑 密钥
-          </button>
+          <button className="tb-btn" onClick={() => setShowConnect(true)}>{t('titlebar.new')}</button>
+          <button className="tb-btn" onClick={() => setShowKeyManager(true)}>{t('titlebar.keys')}</button>
         </div>
-        <div className="title-bar-center">
-          LvSSH
-        </div>
+        <div className="title-bar-center">{t('app.name')}</div>
         <div className="title-bar-right">
-          <button className="win-btn" onClick={() => window.sshAPI.windowMinimize()} title="最小化">
+          <button className="win-btn lang-btn" onClick={() => setLang(lang === 'zh-CN' ? 'en' : 'zh-CN')} title={t('titlebar.lang')}>
+            {t('titlebar.lang')}
+          </button>
+          <button className="win-btn" onClick={() => window.sshAPI.windowMinimize()} title={lang === 'zh-CN' ? '最小化' : 'Minimize'}>
             <svg width="12" height="12"><rect x="1" y="5.5" width="10" height="1" fill="currentColor"/></svg>
           </button>
-          <button className="win-btn" onClick={() => window.sshAPI.windowMaximize()} title={isMaximized ? '还原' : '最大化'}>
+          <button className="win-btn" onClick={() => window.sshAPI.windowMaximize()} title={isMaximized ? (lang === 'zh-CN' ? '还原' : 'Restore') : (lang === 'zh-CN' ? '最大化' : 'Maximize')}>
             {isMaximized ? (
               <svg width="12" height="12"><rect x="3" y="1" width="8" height="8" rx="1" fill="none" stroke="currentColor" strokeWidth="1.2"/><rect x="1" y="3" width="8" height="8" rx="1" fill="var(--bg-secondary)" stroke="currentColor" strokeWidth="1.2"/></svg>
             ) : (
               <svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" rx="1" fill="none" stroke="currentColor" strokeWidth="1.2"/></svg>
             )}
           </button>
-          <button className="win-btn win-close" onClick={() => window.sshAPI.windowClose()} title="关闭">
+          <button className="win-btn win-close" onClick={() => window.sshAPI.windowClose()} title={lang === 'zh-CN' ? '关闭' : 'Close'}>
             <svg width="12" height="12"><line x1="2" y1="2" x2="10" y2="10" stroke="currentColor" strokeWidth="1.3"/><line x1="10" y1="2" x2="2" y2="10" stroke="currentColor" strokeWidth="1.3"/></svg>
           </button>
         </div>
@@ -361,43 +331,25 @@ const App: React.FC = () => {
       <div className="main-content">
         <div className="sidebar">
           <div className="sidebar-tabs">
-            <button
-              className={`sb-tab ${activeSidebar === 'sessions' ? 'active' : ''}`}
-              onClick={() => setActiveSidebar('sessions')}
-            >
-              会话
-            </button>
-            <button
-              className={`sb-tab ${activeSidebar === 'sftp' ? 'active' : ''}`}
-              onClick={() => setActiveSidebar('sftp')}
-            >
-              文件
-            </button>
+            <button className={`sb-tab ${activeSidebar === 'sessions' ? 'active' : ''}`} onClick={() => setActiveSidebar('sessions')}>{t('sidebar.sessions')}</button>
+            <button className={`sb-tab ${activeSidebar === 'sftp' ? 'active' : ''}`} onClick={() => setActiveSidebar('sftp')}>{t('sidebar.files')}</button>
           </div>
           <div className="sidebar-content">
             {activeSidebar === 'sessions' ? (
               <SessionPanel
-                sessions={sessions}
-                connectedSessions={connectedSessions}
+                sessions={sessions} connectedSessions={connectedSessions}
                 activeSessionId={tabs.find(t => t.id === activeTabId)?.sessionId || ''}
-                onConnect={(session) => handleConnect(session)}
-                onDisconnect={handleDisconnect}
-                onOpenSFTP={handleOpenSFTP}
-                onOpenForward={handleOpenForward}
-                onOpenEditor={handleOpenEditor}
-                onOpenMonitor={handleOpenMonitor}
-                onDeleteSession={handleDeleteSession}
-                onNewConnection={() => setShowConnect(true)}
-                onNewTerminal={openTerminalTab}
-                onDuplicate={handleDuplicate}
-                onEdit={handleEdit}
+                onConnect={(session) => handleConnect(session)} onDisconnect={handleDisconnect}
+                onOpenSFTP={handleOpenSFTP} onOpenForward={handleOpenForward}
+                onOpenEditor={handleOpenEditor} onOpenMonitor={handleOpenMonitor}
+                onDeleteSession={handleDeleteSession} onNewConnection={() => setShowConnect(true)}
+                onNewTerminal={openTerminalTab} onDuplicate={handleDuplicate} onEdit={handleEdit}
               />
             ) : (
               <FileBrowser
                 sessionId={sftpSessionId || tabs.find(t => t.id === activeTabId)?.sessionId || ''}
                 connected={connectedSessions.has(sftpSessionId || tabs.find(t => t.id === activeTabId)?.sessionId || '')}
-                onOpenEditor={handleOpenEditor}
-                onOpenMonitor={handleOpenMonitor}
+                onOpenEditor={handleOpenEditor} onOpenMonitor={handleOpenMonitor}
                 initialDirectory={sessions.find(s => s.id === (sftpSessionId || tabs.find(t => t.id === activeTabId)?.sessionId))?.initialDirectory}
                 compact
               />
@@ -408,111 +360,52 @@ const App: React.FC = () => {
         <div className="tab-area">
           <div className="tab-bar">
             {tabs.map(tab => (
-              <div
-                key={tab.id}
-                className={`tab ${tab.id === activeTabId ? 'active' : ''}`}
-                onClick={() => setActiveTabId(tab.id)}
-              >
+              <div key={tab.id} className={`tab ${tab.id === activeTabId ? 'active' : ''}`} onClick={() => setActiveTabId(tab.id)}>
                 <span className="tab-title">{tab.title}</span>
                 <span className="tab-close" onClick={(e) => { e.stopPropagation(); handleCloseTab(tab.id); }}>×</span>
                 {connectedSessions.has(tab.sessionId) && <span className="tab-status" />}
               </div>
             ))}
-            {tabs.length === 0 && (
-              <div className="tab-empty">点击 + 新建连接 或双击侧边栏会话开始</div>
-            )}
+            {tabs.length === 0 && <div className="tab-empty">{t('app.empty')}</div>}
           </div>
           <div className="tab-content">
             {tabs.map(tab => (
-              <div
-                key={tab.id}
-                className={`tab-pane ${tab.id === activeTabId ? 'active' : ''}`}
-              >
-                {tab.type === 'terminal' && (
-                  <Terminal
-                    sessionId={tab.sessionId}
-                    connected={connectedSessions.has(tab.sessionId)}
-                    error={errorMessages.get(tab.sessionId)}
-                    initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory}
-                    quickCommands={sessions.find(s => s.id === tab.sessionId)?.quickCommands}
-                  />
-                )}
-                {tab.type === 'sftp' && (
-                  <FileBrowser
-                    sessionId={tab.sessionId}
-                    connected={connectedSessions.has(tab.sessionId)}
-                    initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory}
-                    onOpenEditor={handleOpenEditor}
-                    onOpenMonitor={handleOpenMonitor}
-                  />
-                )}
-                {tab.type === 'forward' && (
-                  <PortForward
-                    sessionId={tab.sessionId}
-                    connected={connectedSessions.has(tab.sessionId)}
-                  />
-                )}
-                {tab.type === 'editor' && (
-                  <FileEditor
-                    sessionId={tab.sessionId}
-                    remotePath={tab.editorPath || ''}
-                    connected={connectedSessions.has(tab.sessionId)}
-                  />
-                )}
-                {tab.type === 'monitor' && (
-                  <SystemMonitor
-                    sessionId={tab.sessionId}
-                    connected={connectedSessions.has(tab.sessionId)}
-                  />
-                )}
+              <div key={tab.id} className={`tab-pane ${tab.id === activeTabId ? 'active' : ''}`}>
+                {tab.type === 'terminal' && <Terminal sessionId={tab.sessionId} connected={connectedSessions.has(tab.sessionId)} error={errorMessages.get(tab.sessionId)} initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory} quickCommands={sessions.find(s => s.id === tab.sessionId)?.quickCommands} />}
+                {tab.type === 'sftp' && <FileBrowser sessionId={tab.sessionId} connected={connectedSessions.has(tab.sessionId)} initialDirectory={sessions.find(s => s.id === tab.sessionId)?.initialDirectory} onOpenEditor={handleOpenEditor} onOpenMonitor={handleOpenMonitor} />}
+                {tab.type === 'forward' && <PortForward sessionId={tab.sessionId} connected={connectedSessions.has(tab.sessionId)} />}
+                {tab.type === 'editor' && <FileEditor sessionId={tab.sessionId} remotePath={tab.editorPath || ''} connected={connectedSessions.has(tab.sessionId)} />}
+                {tab.type === 'monitor' && <SystemMonitor sessionId={tab.sessionId} connected={connectedSessions.has(tab.sessionId)} />}
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {showConnect && (
-        <ConnectDialog
-          sessions={sessions}
-          onConnect={handleConnect}
-          onClose={() => { setShowConnect(false); setEditSession(null); }}
-          editSession={editSession}
-        />
-      )}
-      {showKeyManager && (
-        <KeyManager onClose={() => setShowKeyManager(false)} />
-      )}
+      {showConnect && <ConnectDialog sessions={sessions} onConnect={handleConnect} onClose={() => { setShowConnect(false); setEditSession(null); }} editSession={editSession} />}
+      {showKeyManager && <KeyManager onClose={() => setShowKeyManager(false)} />}
       {showAbout && (
         <div className="dialog-overlay" onClick={() => setShowAbout(false)}>
           <div className="dialog about-dialog" onClick={e => e.stopPropagation()}>
-            <div className="about-logo">LvSSH</div>
-            <div className="about-version">v{window.sshAPI ? '1.0.0' : ''}1.0.0</div>
-            <div className="about-desc">全功能跨平台 SSH 客户端</div>
-            <div className="about-desc-en">Full-featured Cross-platform SSH Client</div>
-            <div className="about-tech">
-              <span>Electron 32</span>
-              <span>React 18</span>
-              <span>xterm.js 5</span>
-              <span>ssh2</span>
-            </div>
-            <div className="about-info">
-              <div className="about-row"><span>平台</span><span>{navigator.platform}</span></div>
-              <div className="about-row"><span>Node</span><span>Electron {typeof window !== 'undefined' ? '' : ''}</span></div>
-              <div className="about-row"><span>Chromium</span><span>{navigator.userAgent.match(/Chrome\/(\d+)/)?.[1] || '-'}</span></div>
-            </div>
-            <div className="about-footer">
-              <span>MIT License</span>
-              <a href="https://github.com/liux/LvSSH" onClick={e => { e.stopPropagation(); }} target="_blank" rel="noopener">github.com/liux/LvSSH</a>
-            </div>
-            <div className="dialog-actions" style={{ justifyContent: 'center' }}>
-              <button className="btn btn-primary" onClick={() => setShowAbout(false)}>确定</button>
-            </div>
+            <div className="about-logo">{t('app.name')}</div>
+            <div className="about-desc">{t('app.subtitle')}</div>
+            <div className="about-tech"><span>Electron 32</span><span>React 18</span><span>xterm.js 5</span><span>ssh2</span></div>
+            <div className="about-info"><div className="about-row"><span>{t('about.platform')}</span><span>{navigator.platform}</span></div></div>
+            <div className="about-footer"><span>MIT License</span><a href="https://github.com/liux/LvSSH" onClick={e => { e.stopPropagation(); }} target="_blank" rel="noopener">github.com/liux/LvSSH</a></div>
+            <div className="dialog-actions" style={{ justifyContent: 'center' }}><button className="btn btn-primary" onClick={() => setShowAbout(false)}>{t('about.btn.ok')}</button></div>
           </div>
         </div>
       )}
     </div>
-    </ErrorBoundary>
   );
 };
 
-export default App;
+const AppWrapper: React.FC = () => (
+  <I18nProvider>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  </I18nProvider>
+);
+
+export default AppWrapper;

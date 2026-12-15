@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useI18n } from '../i18n';
 
 interface SSHConfig {
   id?: string;
@@ -27,6 +28,7 @@ interface ConnectDialogProps {
 }
 
 const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onClose, editSession }) => {
+  const { t, lang } = useI18n();
   const [activeTab, setActiveTab] = useState<'connect' | 'quick'>('connect');
 
   /* ── Connection form state ── */
@@ -38,7 +40,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
   const [privateKey, setPrivateKey] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [name, setName] = useState('');
-  const [group, setGroup] = useState('默认');
+  const [group, setGroup] = useState(t('session.group.default'));
   const [initialDirectory, setInitialDirectory] = useState('');
   const [showPast, setShowPast] = useState(false);
   const [pastSessions, setPastSessions] = useState<SSHConfig[]>([]);
@@ -62,18 +64,17 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
       setPrivateKey(editSession.privateKey || '');
       setPassphrase(editSession.passphrase || '');
       setName(editSession.name || '');
-      setGroup(editSession.group || '默认');
+      setGroup(editSession.group || t('session.group.default'));
       setInitialDirectory(editSession.initialDirectory || '');
       setQuickCommands(editSession.quickCommands || []);
       setEditingCmdIdx(null);
     }
-  }, [editSession]);
+  }, [editSession, t]);
 
   useEffect(() => {
     setPastSessions(sessions.slice(0, 10));
   }, [sessions]);
 
-  /* Focus name input when switching to edit mode */
   useEffect(() => {
     if (editingCmdIdx !== null && editCmdNameRef.current) {
       editCmdNameRef.current.focus();
@@ -91,7 +92,7 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
       privateKey: authType === 'key' ? privateKey : undefined,
       passphrase: authType === 'key' && passphrase ? passphrase : undefined,
       name: name || `${username}@${host}`,
-      group: group !== '默认' ? group : undefined,
+      group: group !== t('session.group.default') ? group : undefined,
       initialDirectory: initialDirectory || undefined,
       quickCommands: quickCommands.length > 0 ? quickCommands : undefined,
     });
@@ -141,7 +142,6 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
   const deleteCommand = (idx: number) => {
     setQuickCommands(prev => prev.filter((_, i) => i !== idx));
     if (editingCmdIdx === idx) cancelEdit();
-    // Adjust index if deleting above current edit
     else if (editingCmdIdx !== null && idx < editingCmdIdx) {
       setEditingCmdIdx(editingCmdIdx - 1);
     }
@@ -150,55 +150,53 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
   return (
     <div className="dialog-overlay" onClick={onClose}>
       <div className="dialog dialog-wide" onClick={e => e.stopPropagation()}>
-        <h2>{editSession ? '编辑 SSH 会话' : '新建 SSH 连接'}</h2>
+        <h2>{editSession ? t('connect.title.edit') : t('connect.title.new')}</h2>
 
-        {/* Tab bar */}
         <div className="auth-tabs" style={{ marginBottom: 14 }}>
           <button type="button" className={`auth-tab ${activeTab === 'connect' ? 'active' : ''}`}
-            onClick={() => setActiveTab('connect')}>连接信息</button>
+            onClick={() => setActiveTab('connect')}>{t('connect.tab.connect')}</button>
           <button type="button" className={`auth-tab ${activeTab === 'quick' ? 'active' : ''}`}
             onClick={() => { setEditingCmdIdx(null); setEditCmdName(''); setEditCmdCommand(''); setActiveTab('quick'); }}>
-            快捷命令 {quickCommands.length > 0 && `(${quickCommands.length})`}
+            {t('connect.tab.quick')}{quickCommands.length > 0 && ` (${quickCommands.length})`}
           </button>
         </div>
 
-        {/* ── Tab: Connection Info ── */}
         {activeTab === 'connect' && (
           <form onSubmit={handleSubmit}>
             <div className="form-row">
               <div className="form-group" style={{ flex: 3 }}>
-                <label>主机地址</label>
+                <label>{t('connect.host')}</label>
                 <input type="text" value={host} onChange={e => setHost(e.target.value)} placeholder="192.168.1.1 或 example.com" required autoFocus />
               </div>
               <div className="form-group" style={{ flex: 1 }}>
-                <label>端口</label>
+                <label>{t('connect.port')}</label>
                 <input type="number" value={port} onChange={e => setPort(Number(e.target.value))} min={1} max={65535} />
               </div>
             </div>
 
             <div className="form-group">
-              <label>用户名</label>
+              <label>{t('connect.username')}</label>
               <input type="text" value={username} onChange={e => setUsername(e.target.value)} required />
             </div>
 
             <div className="auth-tabs">
-              <button type="button" className={`auth-tab ${authType === 'password' ? 'active' : ''}`} onClick={() => setAuthType('password')}>密码</button>
-              <button type="button" className={`auth-tab ${authType === 'key' ? 'active' : ''}`} onClick={() => setAuthType('key')}>密钥</button>
+              <button type="button" className={`auth-tab ${authType === 'password' ? 'active' : ''}`} onClick={() => setAuthType('password')}>{t('connect.auth.password')}</button>
+              <button type="button" className={`auth-tab ${authType === 'key' ? 'active' : ''}`} onClick={() => setAuthType('key')}>{t('connect.auth.key')}</button>
             </div>
 
             {authType === 'password' ? (
               <div className="form-group">
-                <label>密码</label>
-                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="留空则连接时输入" />
+                <label>{t('connect.password')}</label>
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t('connect.password.hint')} />
               </div>
             ) : (
               <>
                 <div className="form-group">
-                  <label>私钥 (PEM 格式)</label>
-                  <textarea value={privateKey} onChange={e => setPrivateKey(e.target.value)} placeholder="粘贴私钥内容..." />
+                  <label>{t('connect.privateKey')}</label>
+                  <textarea value={privateKey} onChange={e => setPrivateKey(e.target.value)} placeholder={t('connect.privateKey.hint')} />
                 </div>
                 <div className="form-group">
-                  <label>密钥密码 (如有)</label>
+                  <label>{t('connect.passphrase')}</label>
                   <input type="password" value={passphrase} onChange={e => setPassphrase(e.target.value)} />
                 </div>
               </>
@@ -206,32 +204,31 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
 
             <div className="form-row">
               <div className="form-group">
-                <label>会话名称</label>
+                <label>{t('connect.name')}</label>
                 <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={`${username}@${host}`} />
               </div>
               <div className="form-group">
-                <label>分组</label>
+                <label>{t('connect.group')}</label>
                 <select value={group} onChange={e => setGroup(e.target.value)}>
-                  <option>默认</option>
-                  <option>生产环境</option>
-                  <option>测试环境</option>
-                  <option>个人</option>
+                  <option>{t('session.group.default')}</option>
+                  <option>{t('session.group.prod')}</option>
+                  <option>{t('session.group.test')}</option>
+                  <option>{t('session.group.personal')}</option>
                 </select>
               </div>
             </div>
 
             <div className="form-group">
-              <label>初始目录 (可选)</label>
-              <input type="text" value={initialDirectory} onChange={e => setInitialDirectory(e.target.value)} placeholder="如 /var/log，留空则为 home 目录" />
+              <label>{t('connect.initialDir')}</label>
+              <input type="text" value={initialDirectory} onChange={e => setInitialDirectory(e.target.value)} placeholder={t('connect.initialDir.hint')} />
             </div>
 
-            {/* Past sessions */}
             {pastSessions.length > 0 && (
               <div className="form-group">
                 <label style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>历史会话</span>
+                  <span>{t('connect.pastSessions')}</span>
                   <span style={{ cursor: 'pointer', color: 'var(--accent)' }} onClick={() => setShowPast(!showPast)}>
-                    {showPast ? '收起' : '展开'}
+                    {showPast ? t('connect.pastSessions.collapse') : t('connect.pastSessions.expand')}
                   </span>
                 </label>
                 {showPast && (
@@ -253,20 +250,18 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
             )}
 
             <div className="dialog-actions">
-              <button type="button" className="btn btn-cancel" onClick={onClose}>取消</button>
-              <button type="submit" className="btn btn-primary">{editSession ? '保存' : '连接'}</button>
+              <button type="button" className="btn btn-cancel" onClick={onClose}>{t('connect.btn.cancel')}</button>
+              <button type="submit" className="btn btn-primary">{editSession ? t('connect.btn.save') : t('connect.btn.connect')}</button>
             </div>
           </form>
         )}
 
-        {/* ── Tab: Quick Commands ── */}
         {activeTab === 'quick' && (
           <div className="qc-manager">
-            {/* List */}
             <div className="qc-list">
               {quickCommands.length === 0 ? (
                 <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                  暂无快捷命令，下方添加
+                  {t('quick.empty')}
                 </div>
               ) : (
                 quickCommands.map((qc, i) => (
@@ -282,7 +277,6 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
                         const [moved] = next.splice(dragIdx, 1);
                         next.splice(i, 0, moved);
                         setQuickCommands(next);
-                        // Adjust editing index
                         if (editingCmdIdx === dragIdx) setEditingCmdIdx(i);
                         else if (editingCmdIdx !== null) {
                           if (dragIdx < editingCmdIdx && i >= editingCmdIdx) setEditingCmdIdx(editingCmdIdx - 1);
@@ -293,27 +287,26 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
                     }}
                     onDragEnd={() => setDragIdx(null)}
                   >
-                    <span className="qc-drag-handle" title="拖拽排序">⠿</span>
+                    <span className="qc-drag-handle" title="Drag to reorder">⠿</span>
                     <span className="qc-label">{qc.name}</span>
                     <code className="qc-cmd-preview">{qc.command}</code>
-                    <button type="button" className="sa-btn" title="编辑" onClick={() => startEdit(i)}>✏️</button>
-                    <button type="button" className="sa-btn danger" title="删除" onClick={() => deleteCommand(i)}>🗑</button>
+                    <button type="button" className="sa-btn" title="Edit" onClick={() => startEdit(i)}>✏️</button>
+                    <button type="button" className="sa-btn danger" title="Delete" onClick={() => deleteCommand(i)}>🗑</button>
                   </div>
                 ))
               )}
             </div>
 
-            {/* Add / Edit form */}
             <div className="qc-edit-form">
               <label style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                {editingCmdIdx !== null ? '编辑快捷命令' : '添加快捷命令'}
+                {editingCmdIdx !== null ? t('quick.edit') : t('quick.add')}
               </label>
               <div className="qc-edit-row">
                 <input
                   ref={editCmdNameRef}
                   type="text"
                   className="qc-edit-name"
-                  placeholder="中文名称"
+                  placeholder={t('quick.name.placeholder')}
                   value={editCmdName}
                   onChange={e => setEditCmdName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') addOrUpdateCommand(); }}
@@ -321,24 +314,24 @@ const ConnectDialog: React.FC<ConnectDialogProps> = ({ sessions, onConnect, onCl
                 <input
                   type="text"
                   className="qc-edit-cmd"
-                  placeholder="shell 命令"
+                  placeholder={t('quick.cmd.placeholder')}
                   value={editCmdCommand}
                   onChange={e => setEditCmdCommand(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') addOrUpdateCommand(); }}
                 />
                 <button type="button" className="btn btn-sm btn-primary" style={{ padding: '5px 14px' }} onClick={addOrUpdateCommand}>
-                  {editingCmdIdx !== null ? '更新' : '添加'}
+                  {editingCmdIdx !== null ? t('quick.btn.update') : t('quick.btn.add')}
                 </button>
                 {editingCmdIdx !== null && (
-                  <button type="button" className="btn btn-sm btn-cancel" style={{ padding: '5px 14px' }} onClick={cancelEdit}>取消</button>
+                  <button type="button" className="btn btn-sm btn-cancel" style={{ padding: '5px 14px' }} onClick={cancelEdit}>{t('quick.btn.cancel')}</button>
                 )}
               </div>
             </div>
 
             <div className="dialog-actions" style={{ marginTop: 12 }}>
-              <button type="button" className="btn btn-cancel" onClick={onClose}>取消</button>
+              <button type="button" className="btn btn-cancel" onClick={onClose}>{t('connect.btn.cancel')}</button>
               <button type="button" className="btn btn-primary" onClick={() => { setActiveTab('connect'); }}>
-                返回连接信息
+                {t('quick.btn.back')}
               </button>
             </div>
           </div>
