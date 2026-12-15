@@ -5,7 +5,7 @@
   <br>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue" alt="Platform">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
-  <img src="https://github.com/liux/LvSSH/actions/workflows/build.yml/badge.svg" alt="Build">
+  <img src="https://github.com/liux/LvSSH/actions/workflows/build.yml/badge.svg?branch=main&event=push" alt="Build">
 </p>
 
 > [English](README_EN.md)
