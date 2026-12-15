@@ -49,6 +49,7 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
   const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [ctx, setCtx] = useState<{ s: SSHConfig; x: number; y: number } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!ctx) return;
@@ -132,7 +133,7 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
                 ) : (
                   <>
                     <button className="sa-btn" title={t('session.menu.connect')} onClick={() => onConnect(s)} style={{ color: 'var(--success)' }}>▶</button>
-                    <button className="sa-btn danger" title={t('session.menu.delete')} onClick={() => onDeleteSession(s.id!)}>🗑</button>
+                    <button className="sa-btn danger" title={t('session.menu.delete')} onClick={() => setConfirmDeleteId(s.id!)}>🗑</button>
                   </>
                 )}
               </div>
@@ -170,8 +171,21 @@ const SessionPanel: React.FC<SessionPanelProps> = ({
             <span>✏️</span> {t('session.menu.edit')}
           </div>
           <div className="ctx-sep" />
-          <div className="ctx-menu-item danger" onClick={() => { onDeleteSession(ctx.s.id!); setCtx(null); }}>
+          <div className="ctx-menu-item danger" onClick={() => { setCtx(null); setConfirmDeleteId(ctx.s.id!); }}>
             <span>🗑</span> {t('session.menu.delete')}
+          </div>
+        </div>
+      )}
+      {confirmDeleteId && (
+        <div className="dialog-overlay" onClick={() => setConfirmDeleteId(null)}>
+          <div className="dialog prompt-dialog" onClick={e => e.stopPropagation()}>
+            <div style={{ marginBottom: 16, fontSize: 14, lineHeight: 1.5 }}>
+              {t('file.confirm.delete')} 「{sessions.find(s => s.id === confirmDeleteId)?.name || confirmDeleteId}」?
+            </div>
+            <div className="dialog-actions">
+              <button className="btn btn-cancel" onClick={() => setConfirmDeleteId(null)}>{t('dialog.cancel')}</button>
+              <button className="btn btn-danger" onClick={() => { onDeleteSession(confirmDeleteId); setConfirmDeleteId(null); }} autoFocus>{t('dialog.confirm')}</button>
+            </div>
           </div>
         </div>
       )}

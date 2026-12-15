@@ -181,6 +181,18 @@ body {
   padding: 4px;
 }
 
+.sidebar-resize-handle {
+  width: 4px;
+  cursor: col-resize;
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+
+.sidebar-resize-handle:hover {
+  background: var(--accent);
+}
+
 /* ── Tab Area ── */
 .tab-area {
   flex: 1;

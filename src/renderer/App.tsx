@@ -271,6 +271,55 @@ const App: React.FC = () => {
     setShowConnect(true);
   }, []);
 
+  /* ── Sidebar resize ── */
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const saved = localStorage.getItem('lvssh-sidebar-width');
+    return saved ? Number(saved) : 260;
+  });
+  const sideStartRef = useRef({ w: 260, x: 0 });
+
+  useEffect(() => {
+    const handle = document.getElementById('sidebar-resize');
+    if (!handle) return;
+
+    const onDown = (e: MouseEvent) => {
+      e.preventDefault();
+      sideStartRef.current = { w: sidebarWidth, x: e.clientX };
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+    };
+    const onMove = (e: MouseEvent) => {
+      const next = Math.max(180, Math.min(500, sideStartRef.current.w + (e.clientX - sideStartRef.current.x)));
+      localStorage.setItem('lvssh-sidebar-width', String(next));
+      // Direct DOM write to avoid React re-render jank during drag
+      const el = document.querySelector('.sidebar') as HTMLElement;
+      if (el) el.style.width = next + 'px';
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      const el = document.querySelector('.sidebar') as HTMLElement;
+      if (el) setSidebarWidth(parseInt(el.style.width) || 260);
+    };
+
+    const onGlobalDown = (e: MouseEvent) => {
+      if (e.target === handle) {
+        onDown(e);
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      }
+    };
+    document.addEventListener('mousedown', onGlobalDown);
+    return () => {
+      document.removeEventListener('mousedown', onGlobalDown);
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+  }, [sidebarWidth]);
+  /* end sidebar resize */
+
   useEffect(() => {
     const unsub = window.sshAPI.onMenuEvent((action) => {
       switch (action) {
@@ -329,7 +378,7 @@ const App: React.FC = () => {
       </div>
 
       <div className="main-content">
-        <div className="sidebar">
+        <div className="sidebar" style={{ width: sidebarWidth }}>
           <div className="sidebar-tabs">
             <button className={`sb-tab ${activeSidebar === 'sessions' ? 'active' : ''}`} onClick={() => setActiveSidebar('sessions')}>{t('sidebar.sessions')}</button>
             <button className={`sb-tab ${activeSidebar === 'sftp' ? 'active' : ''}`} onClick={() => setActiveSidebar('sftp')}>{t('sidebar.files')}</button>
@@ -356,7 +405,7 @@ const App: React.FC = () => {
             )}
           </div>
         </div>
-
+        <div id="sidebar-resize" className="sidebar-resize-handle" />
         <div className="tab-area">
           <div className="tab-bar">
             {tabs.map(tab => (
