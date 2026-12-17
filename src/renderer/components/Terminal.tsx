@@ -27,6 +27,7 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
   const shellSpawned = useRef(false);
   const unsubRef = useRef<(() => void) | null>(null);
   const [directExec, setDirectExec] = useState(true);
+  const [copyToast, setCopyToast] = useState(false);
 
   /* ── Quick command handler ── */
   const handleQuickCmd = useCallback((qc: QuickCommand) => {
@@ -117,6 +118,36 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
       }
     });
 
+    /* right-click: copy selected text to clipboard */
+    const onContextMenu = (e: MouseEvent) => {
+      const sel = term.getSelection();
+      if (sel) {
+        e.preventDefault();
+        navigator.clipboard.writeText(sel).then(() => {
+          setCopyToast(true);
+          setTimeout(() => setCopyToast(false), 1500);
+        }).catch(() => {});
+      }
+    };
+    containerRef.current.addEventListener('contextmenu', onContextMenu);
+
+    /* Ctrl+V paste: intercept at keydown before browser fires paste event */
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.shiftKey && !e.metaKey && e.key === 'v') {
+        const active = document.activeElement;
+        if (containerRef.current && containerRef.current.contains(active)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (shellSpawned.current) {
+            navigator.clipboard.readText().then(text => {
+              if (text) window.sshAPI.write(sessionId, text);
+            }).catch(() => {});
+          }
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+
     const unsub = window.sshAPI.onData((sid, data) => {
       if (sid === sessionId && termRef.current) {
         termRef.current.write(data);
@@ -127,6 +158,8 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
     return () => {
       ro.disconnect();
       unsub();
+      containerRef.current?.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('keydown', onKeyDown, true);
       term.dispose();
       termRef.current = null;
     };
@@ -215,6 +248,7 @@ const TerminalComponent: React.FC<TerminalProps> = ({ sessionId, connected, erro
           }}
         />
       </div>
+      {copyToast && <div className="copy-toast">✅ 已复制</div>}
     </div>
   );
 };
