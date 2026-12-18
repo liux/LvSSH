@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useI18n } from '../i18n';
 
 const EDITABLE_EXTS = new Set([
@@ -107,6 +107,10 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  type SortKey = 'name' | 'perms' | 'owner' | 'size' | 'date';
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   const [ctx, setCtx] = useState<{ f?: FileEntry; x: number; y: number } | null>(null);
 
@@ -234,6 +238,49 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
     if (f.longname && f.longname.startsWith('d')) return true;
     return false;
   };
+
+  const sortedFiles = useMemo(() => {
+    const dirMul = sortDir === 'asc' ? 1 : -1;
+    return [...files].sort((a, b) => {
+      const ad = isDir(a);
+      const bd = isDir(b);
+      if (ad && !bd) return -1;
+      if (!ad && bd) return 1;
+      let r = 0;
+      switch (sortKey) {
+        case 'name':
+          r = (a.filename || '').localeCompare(b.filename || '');
+          break;
+        case 'perms':
+          r = (a.attrs?.mode ?? 0) - (b.attrs?.mode ?? 0);
+          break;
+        case 'owner':
+          r = (a.attrs?.uid ?? -1) - (b.attrs?.uid ?? -1) || (a.attrs?.gid ?? -1) - (b.attrs?.gid ?? -1);
+          break;
+        case 'size':
+          r = (a.attrs?.size ?? 0) - (b.attrs?.size ?? 0);
+          break;
+        case 'date':
+          r = (a.attrs?.mtime ?? 0) - (b.attrs?.mtime ?? 0);
+          break;
+      }
+      return r * dirMul;
+    });
+  }, [files, sortKey, sortDir]);
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
+
+  const sortIndicator = (key: SortKey) =>
+    sortKey === key ? (
+      <span className="sort-indicator">{sortDir === 'asc' ? '▲' : '▼'}</span>
+    ) : null;
 
   const joinPath = (seg: string) => `${path}/${seg}`.replace(/\/+/g, '/');
 
@@ -414,13 +461,13 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
           <>
             <div className="file-item file-header">
               <span className="fi-icon"></span>
-              <span className="fi-name">{t('file.col.name')}</span>
-              <span className="fi-perms">{t('file.col.perms')}</span>
-              <span className="fi-owner">{t('file.col.owner')}</span>
-              <span className="fi-size">{t('file.col.size')}</span>
-              <span className="fi-date">{t('file.col.date')}</span>
+              <span className="fi-name sortable" onClick={() => toggleSort('name')}>{t('file.col.name')}{sortIndicator('name')}</span>
+              <span className="fi-perms sortable" onClick={() => toggleSort('perms')}>{t('file.col.perms')}{sortIndicator('perms')}</span>
+              <span className="fi-owner sortable" onClick={() => toggleSort('owner')}>{t('file.col.owner')}{sortIndicator('owner')}</span>
+              <span className="fi-size sortable" onClick={() => toggleSort('size')}>{t('file.col.size')}{sortIndicator('size')}</span>
+              <span className="fi-date sortable" onClick={() => toggleSort('date')}>{t('file.col.date')}{sortIndicator('date')}</span>
             </div>
-            {files.map(f => (
+            {sortedFiles.map(f => (
               <div
                 key={f.filename}
                 className="file-item"

@@ -731,6 +731,20 @@ body {
   white-space: nowrap;
 }
 
+.file-header .sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.file-header .sortable:hover {
+  color: var(--text-primary);
+}
+
+.sort-indicator {
+  font-size: 9px;
+  margin-left: 2px;
+}
+
 /* ── Key Manager ── */
 .key-manager {
   display: flex;
