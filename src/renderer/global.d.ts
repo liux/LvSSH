@@ -20,13 +20,24 @@ declare global {
       onError: (callback: (sessionId: string, message: string) => void) => () => void;
       onClosed: (callback: (sessionId: string) => void) => () => void;
 
+      /* Download/upload progress */
+      onDownloadProgress: (callback: (data: TransferProgress) => void) => () => void;
+
+      /* Transfer control */
+      cancelTransfer: (transferId: string) => void;
+      pauseTransfer: (transferId: string) => void;
+      resumeTransfer: (transferId: string) => void;
+
+      /* Open folder */
+      openFolder: (filePath: string) => Promise<void>;
+
       /* Command execution */
       execCommand: (sessionId: string, command: string) => Promise<string>;
 
       /* SFTP */
       sftpList: (sessionId: string, path: string) => Promise<FileEntry[]>;
-      sftpDownload: (sessionId: string, remotePath: string) => Promise<{ canceled: boolean; localPath?: string }>;
-      sftpUpload: (sessionId: string, remoteDir: string) => Promise<{ canceled: boolean; remotePath?: string }>;
+      sftpDownload: (sessionId: string, remotePath: string, transferId?: string) => Promise<{ canceled: boolean; localPath?: string }>;
+      sftpUpload: (sessionId: string, remoteDir: string, transferId?: string) => Promise<{ canceled: boolean; remotePath?: string }>;
       sftpReadFile: (sessionId: string, remotePath: string) => Promise<string>;
       sftpWriteFile: (sessionId: string, remotePath: string, content: string) => Promise<boolean>;
       sftpRename: (sessionId: string, oldPath: string, newPath: string) => Promise<boolean>;
@@ -82,6 +93,16 @@ interface FileEntry {
     gid: number;
     mtime: number;
   };
+}
+
+interface TransferProgress {
+  transferId: string;
+  sessionId: string;
+  remotePath: string;
+  localPath: string;
+  transferred: number;
+  total: number;
+  speed: number;
 }
 
 interface ForwardConfig {

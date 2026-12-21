@@ -8,6 +8,7 @@ const isDev = process.env.NODE_ENV === 'development';
 
 let mainWindow;
 const sshServices = new Map();    // sessionId -> SSHService
+const activeTransfers = new Map(); // transferId -> { cancel, pause, resume }
 const store = new Store();
 
 function createWindow() {
@@ -146,18 +147,35 @@ ipcMain.handle('sftp:list', async (_event, sessionId, remotePath) => {
   return service.sftpList(remotePath || '/');
 });
 
-ipcMain.handle('sftp:download', async (_event, sessionId, remotePath) => {
+ipcMain.handle('sftp:download', async (event, sessionId, remotePath, transferId) => {
   const service = sshServices.get(sessionId);
   if (!service) throw new Error('No session');
   const result = await dialog.showSaveDialog(mainWindow, {
     defaultPath: path.basename(remotePath),
   });
   if (result.canceled) return { canceled: true };
-  await service.sftpDownload(remotePath, result.filePath);
+
+  const ctrl = await service.sftpDownload(remotePath, result.filePath, (progress) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      event.sender.send('sftp:download-progress', {
+        transferId: transferId || '',
+        sessionId,
+        remotePath,
+        localPath: result.filePath,
+        ...progress,
+      });
+    }
+  });
+
+  if (transferId) activeTransfers.set(transferId, ctrl);
+  await ctrl.promise;
+  if (transferId) activeTransfers.delete(transferId);
+
+  if (ctrl.cancelled) return { canceled: true };
   return { canceled: false, localPath: result.filePath };
 });
 
-ipcMain.handle('sftp:upload', async (_event, sessionId, remoteDir) => {
+ipcMain.handle('sftp:upload', async (event, sessionId, remoteDir, transferId) => {
   const service = sshServices.get(sessionId);
   if (!service) throw new Error('No session');
   const result = await dialog.showOpenDialog(mainWindow, {
@@ -166,7 +184,24 @@ ipcMain.handle('sftp:upload', async (_event, sessionId, remoteDir) => {
   if (result.canceled) return { canceled: true };
   const localPath = result.filePaths[0];
   const remotePath = remoteDir + '/' + path.basename(localPath);
-  await service.sftpUpload(localPath, remotePath);
+
+  const ctrl = await service.sftpUpload(localPath, remotePath, (progress) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      event.sender.send('sftp:download-progress', {
+        transferId: transferId || '',
+        sessionId,
+        remotePath,
+        localPath,
+        ...progress,
+      });
+    }
+  });
+
+  if (transferId) activeTransfers.set(transferId, ctrl);
+  await ctrl.promise;
+  if (transferId) activeTransfers.delete(transferId);
+
+  if (ctrl.cancelled) return { canceled: true };
   return { canceled: false, remotePath };
 });
 
@@ -213,6 +248,27 @@ ipcMain.handle('sftp:chmod', async (_event, sessionId, remotePath, mode) => {
   if (!service) throw new Error('No session');
   await service.sftpChmod(remotePath, mode);
   return true;
+});
+
+/* ── Transfer control ── */
+
+ipcMain.on('sftp:transfer-cancel', (_event, transferId) => {
+  const ctrl = activeTransfers.get(transferId);
+  if (ctrl) ctrl.cancel();
+});
+
+ipcMain.on('sftp:transfer-pause', (_event, transferId) => {
+  const ctrl = activeTransfers.get(transferId);
+  if (ctrl) ctrl.pause();
+});
+
+ipcMain.on('sftp:transfer-resume', (_event, transferId) => {
+  const ctrl = activeTransfers.get(transferId);
+  if (ctrl) ctrl.resume();
+});
+
+ipcMain.handle('shell:openFolder', async (_event, filePath) => {
+  shell.showItemInFolder(filePath);
 });
 
 /* ── Command Execution ── */

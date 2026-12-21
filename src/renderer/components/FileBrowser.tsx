@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { useI18n } from '../i18n';
+import DownloadManager, { DownloadEntry, DownloadStatus } from './DownloadManager';
 
 const EDITABLE_EXTS = new Set([
   '.txt', '.log', '.cfg', '.conf', '.ini', '.yaml', '.yml', '.json', '.xml',
@@ -122,12 +123,81 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
   const confirmOkRef = useRef<(() => void) | null>(null);
 
   const [toast, setToast] = useState('');
+  const [toastType, setToastType] = useState<'success' | ''>('');
   const toastTimer = useRef<NodeJS.Timeout | null>(null);
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, type?: 'success') => {
     setToast(msg);
+    setToastType(type || '');
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(''), 4000);
+    toastTimer.current = setTimeout(() => { setToast(''); setToastType(''); }, 4000);
   }, []);
+
+  /* ── Download progress ── */
+  const [downloads, setDownloads] = useState<Map<string, DownloadEntry>>(new Map());
+  const [showDownloadMgr, setShowDownloadMgr] = useState(false);
+
+  useEffect(() => {
+    const cleanup = window.sshAPI.onDownloadProgress((data) => {
+      setDownloads(prev => {
+        const next = new Map(prev);
+        const existing = next.get(data.transferId);
+        if (!existing) return prev;
+        next.set(data.transferId, {
+          ...existing,
+          transferred: data.transferred,
+          total: data.total,
+          speed: data.speed,
+          localPath: data.localPath || existing.localPath,
+        });
+        return next;
+      });
+    });
+    return cleanup;
+  }, []);
+
+  const handleCancelTransfer = (transferId: string) => {
+    setConfirmMsg('确定要取消这个传输吗？已传输的部分将被丢弃。');
+    confirmOkRef.current = () => {
+      setConfirmMsg('');
+      window.sshAPI.cancelTransfer(transferId);
+    };
+  };
+
+  const handlePauseTransfer = (transferId: string) => {
+    window.sshAPI.pauseTransfer(transferId);
+    setDownloads(prev => {
+      const next = new Map(prev);
+      const cur = next.get(transferId);
+      if (cur) next.set(transferId, { ...cur, status: 'paused' });
+      return next;
+    });
+  };
+
+  const handleResumeTransfer = (transferId: string) => {
+    window.sshAPI.resumeTransfer(transferId);
+    setDownloads(prev => {
+      const next = new Map(prev);
+      const cur = next.get(transferId);
+      if (cur) next.set(transferId, { ...cur, status: 'active' });
+      return next;
+    });
+  };
+
+  const handleRemoveRecord = (transferId: string) => {
+    setConfirmMsg('确定要删除这条传输记录吗？（不会删除已下载的文件）');
+    confirmOkRef.current = () => {
+      setConfirmMsg('');
+      setDownloads(prev => {
+        const next = new Map(prev);
+        next.delete(transferId);
+        return next;
+      });
+    };
+  };
+
+  const handleOpenFolder = (localPath: string) => {
+    window.sshAPI.openFolder(localPath);
+  };
 
   useEffect(() => {
     if (!ctx) return;
@@ -389,19 +459,75 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
   };
 
   const handleDownload = async (f: FileEntry) => {
+    const id = crypto.randomUUID();
+    const remotePath = joinPath(f.filename);
+    const entry: DownloadEntry = {
+      id, filename: f.filename, remotePath, localPath: '',
+      transferred: 0, total: f.attrs?.size || 0, speed: 0, status: 'active',
+    };
+    setDownloads(prev => new Map(prev).set(id, entry));
     try {
-      await window.sshAPI.sftpDownload(sessionId, joinPath(f.filename));
-    } catch (err) {
-      console.error('Download error:', err);
+      const result = await window.sshAPI.sftpDownload(sessionId, remotePath, id);
+      if (result.canceled) {
+        setDownloads(prev => {
+          const next = new Map(prev);
+          next.delete(id);
+          return next;
+        });
+      } else {
+        setDownloads(prev => {
+          const next = new Map(prev);
+          const cur = next.get(id);
+          if (cur) next.set(id, { ...cur, status: 'done' });
+          return next;
+        });
+        showToast(`下载完成: ${f.filename}`, 'success');
+      }
+    } catch (err: any) {
+      setDownloads(prev => {
+        const next = new Map(prev);
+        const cur = next.get(id);
+        if (cur) next.set(id, { ...cur, status: 'error', errorMsg: err.message || String(err) });
+        return next;
+      });
+      showToast(`下载失败: ${f.filename}`);
     }
   };
 
   const handleUpload = async () => {
+    const id = crypto.randomUUID();
+    const entry: DownloadEntry = {
+      id, filename: '(上传中...)', remotePath: '', localPath: '',
+      transferred: 0, total: 0, speed: 0, status: 'active',
+    };
+    setDownloads(prev => new Map(prev).set(id, entry));
     try {
-      const result = await window.sshAPI.sftpUpload(sessionId, path);
-      if (!result.canceled) loadDir(path);
-    } catch (err) {
-      console.error('Upload error:', err);
+      const result = await window.sshAPI.sftpUpload(sessionId, path, id);
+      if (result.canceled) {
+        setDownloads(prev => {
+          const next = new Map(prev);
+          next.delete(id);
+          return next;
+        });
+      } else {
+        const fn = result.remotePath?.split('/').pop() || '';
+        setDownloads(prev => {
+          const next = new Map(prev);
+          const cur = next.get(id);
+          if (cur) next.set(id, { ...cur, filename: fn, remotePath: result.remotePath || '', status: 'done' });
+          return next;
+        });
+        showToast(`上传完成: ${fn}`, 'success');
+        loadDir(path);
+      }
+    } catch (err: any) {
+      setDownloads(prev => {
+        const next = new Map(prev);
+        const cur = next.get(id);
+        if (cur) next.set(id, { ...cur, status: 'error', errorMsg: err.message || String(err) });
+        return next;
+      });
+      showToast(`上传失败`);
     }
   };
 
@@ -439,6 +565,9 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
         <button className="tb-btn" onClick={handleUpload} title={t('filebrowser.upload')}>📤</button>
         <button className="tb-btn" onClick={() => handleContextAction('newdir')} title={t('filebrowser.newdir')}>📁+</button>
         {onOpenMonitor && <button className="tb-btn" onClick={() => onOpenMonitor(sessionId)} title={t('filebrowser.monitor')}>📊</button>}
+        <button className="tb-btn dm-indicator" onClick={() => setShowDownloadMgr(true)} title="传输进度">
+          ⬇{(Array.from(downloads.values()).filter(d => d.status === 'active').length || null) && <span className="dm-badge">{Array.from(downloads.values()).filter(d => d.status === 'active').length}</span>}
+        </button>
       </div>
 
       <div className={`file-list${compact ? ' file-list-compact' : ''}`}>
@@ -564,6 +693,22 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
         />
       )}
 
+      {toast && (
+        <div className={`toast${toastType === 'success' ? ' toast-success' : ''}`}>{toast}</div>
+      )}
+
+      {showDownloadMgr && (
+        <DownloadManager
+          downloads={Array.from(downloads.values())}
+          onClose={() => setShowDownloadMgr(false)}
+          onCancel={handleCancelTransfer}
+          onPause={handlePauseTransfer}
+          onResume={handleResumeTransfer}
+          onRemove={handleRemoveRecord}
+          onOpenFolder={handleOpenFolder}
+        />
+      )}
+
       {confirmMsg && (
         <ConfirmModal
           message={confirmMsg}
@@ -572,10 +717,6 @@ const FileBrowser: React.FC<FileBrowserProps> = ({ sessionId, connected, onOpenE
           okText={t('dialog.confirm')}
           cancelText={t('dialog.cancel')}
         />
-      )}
-
-      {toast && (
-        <div className="toast">{toast}</div>
       )}
     </div>
   );

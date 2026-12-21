@@ -30,10 +30,25 @@ contextBridge.exposeInMainWorld('sshAPI', {
     return () => ipcRenderer.removeListener('ssh:closed', handler);
   },
 
+  // Download/upload progress
+  onDownloadProgress: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('sftp:download-progress', handler);
+    return () => ipcRenderer.removeListener('sftp:download-progress', handler);
+  },
+
+  // Transfer control
+  cancelTransfer: (transferId) => ipcRenderer.send('sftp:transfer-cancel', transferId),
+  pauseTransfer: (transferId) => ipcRenderer.send('sftp:transfer-pause', transferId),
+  resumeTransfer: (transferId) => ipcRenderer.send('sftp:transfer-resume', transferId),
+
+  // Open folder
+  openFolder: (filePath) => ipcRenderer.invoke('shell:openFolder', filePath),
+
   // SFTP
   sftpList: (sessionId, path) => ipcRenderer.invoke('sftp:list', sessionId, path),
-  sftpDownload: (sessionId, remotePath) => ipcRenderer.invoke('sftp:download', sessionId, remotePath),
-  sftpUpload: (sessionId, remoteDir) => ipcRenderer.invoke('sftp:upload', sessionId, remoteDir),
+  sftpDownload: (sessionId, remotePath, transferId) => ipcRenderer.invoke('sftp:download', sessionId, remotePath, transferId),
+  sftpUpload: (sessionId, remoteDir, transferId) => ipcRenderer.invoke('sftp:upload', sessionId, remoteDir, transferId),
   sftpReadFile: (sessionId, remotePath) => ipcRenderer.invoke('sftp:readFile', sessionId, remotePath),
   sftpWriteFile: (sessionId, remotePath, content) => ipcRenderer.invoke('sftp:writeFile', sessionId, remotePath, content),
   sftpRename: (sessionId, oldPath, newPath) => ipcRenderer.invoke('sftp:rename', sessionId, oldPath, newPath),

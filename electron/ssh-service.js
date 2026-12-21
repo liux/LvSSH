@@ -195,24 +195,165 @@ class SSHService extends EventEmitter {
     }));
   }
 
-  sftpDownload(remotePath, localPath) {
+  async sftpDownload(remotePath, localPath, onProgress) {
     const fs = require('fs');
-    return this._ensureSFTP().then(sftp => new Promise((resolve, reject) => {
-      sftp.fastGet(remotePath, localPath, {}, (err) => {
-        if (err) return reject(err);
-        resolve();
-      });
-    }));
+    const sftp = await this._ensureSFTP();
+    const total = await new Promise((resolve, reject) => {
+      sftp.stat(remotePath, (err, stats) => { if (err) reject(err); else resolve(stats.size); });
+    });
+
+    let resolvePromise, rejectPromise;
+    const promise = new Promise((res, rej) => { resolvePromise = res; rejectPromise = rej; });
+
+    const readStream = sftp.createReadStream(remotePath);
+    const writeStream = fs.createWriteStream(localPath);
+
+    let transferred = 0;
+    let lastTransferred = 0;
+    let lastTime = Date.now();
+    let cancelled = false;
+    let paused = false;
+    let finished = false;
+
+    readStream.on('data', (chunk) => {
+      transferred += chunk.length;
+      if (onProgress && !cancelled) {
+        const now = Date.now();
+        const dt = (now - lastTime) / 1000;
+        const speed = dt > 0 ? (transferred - lastTransferred) / dt : 0;
+        lastTransferred = transferred;
+        lastTime = now;
+        onProgress({ transferred, total, speed });
+      }
+    });
+
+    readStream.on('error', (err) => {
+      if (cancelled || finished) return;
+      finished = true;
+      rejectPromise(err);
+    });
+
+    writeStream.on('error', (err) => {
+      if (cancelled || finished) return;
+      finished = true;
+      rejectPromise(err);
+    });
+
+    writeStream.on('finish', () => {
+      if (cancelled || finished) return;
+      finished = true;
+      resolvePromise();
+    });
+
+    readStream.pipe(writeStream);
+
+    return {
+      promise,
+      cancelled: false,
+      cancel() {
+        if (cancelled || finished) return;
+        cancelled = true;
+        this.cancelled = true;
+        readStream.destroy();
+        writeStream.destroy();
+        try { fs.unlinkSync(localPath); } catch {}
+        finished = true;
+        resolvePromise();
+      },
+      pause() {
+        if (!paused && !cancelled && !finished) {
+          paused = true;
+          readStream.pause();
+        }
+      },
+      resume() {
+        if (paused && !cancelled && !finished) {
+          paused = false;
+          readStream.resume();
+          lastTime = Date.now();
+          lastTransferred = transferred;
+        }
+      },
+    };
   }
 
-  sftpUpload(localPath, remotePath) {
+  async sftpUpload(localPath, remotePath, onProgress) {
     const fs = require('fs');
-    return this._ensureSFTP().then(sftp => new Promise((resolve, reject) => {
-      sftp.fastPut(localPath, remotePath, {}, (err) => {
-        if (err) return reject(err);
-        resolve();
-      });
-    }));
+    const sftp = await this._ensureSFTP();
+    const total = fs.statSync(localPath).size;
+
+    let resolvePromise, rejectPromise;
+    const promise = new Promise((res, rej) => { resolvePromise = res; rejectPromise = rej; });
+
+    const readStream = fs.createReadStream(localPath);
+    const writeStream = sftp.createWriteStream(remotePath);
+
+    let transferred = 0;
+    let lastTransferred = 0;
+    let lastTime = Date.now();
+    let cancelled = false;
+    let paused = false;
+    let finished = false;
+
+    readStream.on('data', (chunk) => {
+      transferred += chunk.length;
+      if (onProgress && !cancelled) {
+        const now = Date.now();
+        const dt = (now - lastTime) / 1000;
+        const speed = dt > 0 ? (transferred - lastTransferred) / dt : 0;
+        lastTransferred = transferred;
+        lastTime = now;
+        onProgress({ transferred, total, speed });
+      }
+    });
+
+    readStream.on('error', (err) => {
+      if (cancelled || finished) return;
+      finished = true;
+      rejectPromise(err);
+    });
+
+    writeStream.on('error', (err) => {
+      if (cancelled || finished) return;
+      finished = true;
+      rejectPromise(err);
+    });
+
+    writeStream.on('finish', () => {
+      if (cancelled || finished) return;
+      finished = true;
+      resolvePromise();
+    });
+
+    readStream.pipe(writeStream);
+
+    return {
+      promise,
+      cancelled: false,
+      cancel() {
+        if (cancelled || finished) return;
+        cancelled = true;
+        this.cancelled = true;
+        readStream.destroy();
+        writeStream.destroy();
+        finished = true;
+        resolvePromise();
+      },
+      pause() {
+        if (!paused && !cancelled && !finished) {
+          paused = true;
+          readStream.pause();
+        }
+      },
+      resume() {
+        if (paused && !cancelled && !finished) {
+          paused = false;
+          readStream.resume();
+          lastTime = Date.now();
+          lastTransferred = transferred;
+        }
+      },
+    };
   }
 
   sftpMkdir(remotePath) {
