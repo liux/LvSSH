@@ -197,55 +197,47 @@ class SSHService extends EventEmitter {
 
   async sftpDownload(remotePath, localPath, onProgress) {
     const fs = require('fs');
+    const self = this;
     const sftp = await this._ensureSFTP();
-    const total = await new Promise((resolve, reject) => {
-      sftp.stat(remotePath, (err, stats) => { if (err) reject(err); else resolve(stats.size); });
-    });
 
-    let resolvePromise, rejectPromise;
-    const promise = new Promise((res, rej) => { resolvePromise = res; rejectPromise = rej; });
-
-    const readStream = sftp.createReadStream(remotePath);
-    const writeStream = fs.createWriteStream(localPath);
-
-    let transferred = 0;
-    let lastTransferred = 0;
-    let lastTime = Date.now();
     let cancelled = false;
     let paused = false;
     let finished = false;
+    let resolvePromise, rejectPromise;
+    const promise = new Promise((res, rej) => { resolvePromise = res; rejectPromise = rej; });
 
-    readStream.on('data', (chunk) => {
-      transferred += chunk.length;
-      if (onProgress && !cancelled) {
-        const now = Date.now();
-        const dt = (now - lastTime) / 1000;
-        const speed = dt > 0 ? (transferred - lastTransferred) / dt : 0;
-        lastTransferred = transferred;
-        lastTime = now;
-        onProgress({ transferred, total, speed });
+    let lastTime = Date.now();
+    let lastTransferred = 0;
+    sftp.fastGet(remotePath, localPath, {
+      step: (transferred, chunk, total) => {
+        if (cancelled || finished) return;
+        if (paused) return;
+        if (onProgress) {
+          const now = Date.now();
+          if (now - lastTime >= 200) {
+            const dt = (now - lastTime) / 1000;
+            const speed = dt > 0 ? (transferred - lastTransferred) / dt : 0;
+            lastTransferred = transferred;
+            lastTime = now;
+            onProgress({ transferred, total, speed });
+          }
+        }
       }
-    });
-
-    readStream.on('error', (err) => {
-      if (cancelled || finished) return;
+    }, (err) => {
+      if (cancelled) {
+        try { fs.unlinkSync(localPath); } catch {}
+        finished = true;
+        resolvePromise();
+        return;
+      }
+      if (finished) return;
       finished = true;
-      rejectPromise(err);
-    });
-
-    writeStream.on('error', (err) => {
-      if (cancelled || finished) return;
-      finished = true;
-      rejectPromise(err);
-    });
-
-    writeStream.on('finish', () => {
-      if (cancelled || finished) return;
-      finished = true;
+      if (err) return rejectPromise(err);
+      if (onProgress) {
+        onProgress({ transferred: lastTransferred, total: lastTransferred, speed: 0 });
+      }
       resolvePromise();
     });
-
-    readStream.pipe(writeStream);
 
     return {
       promise,
@@ -254,24 +246,19 @@ class SSHService extends EventEmitter {
         if (cancelled || finished) return;
         cancelled = true;
         this.cancelled = true;
-        readStream.destroy();
-        writeStream.destroy();
-        try { fs.unlinkSync(localPath); } catch {}
-        finished = true;
-        resolvePromise();
+        try { sftp.end(); } catch {}
+        self.sftpClient = null; // force recreate on next op
       },
       pause() {
         if (!paused && !cancelled && !finished) {
           paused = true;
-          readStream.pause();
         }
       },
       resume() {
         if (paused && !cancelled && !finished) {
           paused = false;
-          readStream.resume();
           lastTime = Date.now();
-          lastTransferred = transferred;
+          lastTransferred = 0;
         }
       },
     };
@@ -279,53 +266,46 @@ class SSHService extends EventEmitter {
 
   async sftpUpload(localPath, remotePath, onProgress) {
     const fs = require('fs');
+    const self = this;
     const sftp = await this._ensureSFTP();
-    const total = fs.statSync(localPath).size;
 
-    let resolvePromise, rejectPromise;
-    const promise = new Promise((res, rej) => { resolvePromise = res; rejectPromise = rej; });
-
-    const readStream = fs.createReadStream(localPath);
-    const writeStream = sftp.createWriteStream(remotePath);
-
-    let transferred = 0;
-    let lastTransferred = 0;
-    let lastTime = Date.now();
     let cancelled = false;
     let paused = false;
     let finished = false;
+    let resolvePromise, rejectPromise;
+    const promise = new Promise((res, rej) => { resolvePromise = res; rejectPromise = rej; });
 
-    readStream.on('data', (chunk) => {
-      transferred += chunk.length;
-      if (onProgress && !cancelled) {
-        const now = Date.now();
-        const dt = (now - lastTime) / 1000;
-        const speed = dt > 0 ? (transferred - lastTransferred) / dt : 0;
-        lastTransferred = transferred;
-        lastTime = now;
-        onProgress({ transferred, total, speed });
+    let lastTime = Date.now();
+    let lastTransferred = 0;
+    sftp.fastPut(localPath, remotePath, {
+      step: (transferred, chunk, total) => {
+        if (cancelled || finished) return;
+        if (paused) return;
+        if (onProgress) {
+          const now = Date.now();
+          if (now - lastTime >= 200) {
+            const dt = (now - lastTime) / 1000;
+            const speed = dt > 0 ? (transferred - lastTransferred) / dt : 0;
+            lastTransferred = transferred;
+            lastTime = now;
+            onProgress({ transferred, total, speed });
+          }
+        }
       }
-    });
-
-    readStream.on('error', (err) => {
-      if (cancelled || finished) return;
+    }, (err) => {
+      if (cancelled) {
+        finished = true;
+        resolvePromise();
+        return;
+      }
+      if (finished) return;
       finished = true;
-      rejectPromise(err);
-    });
-
-    writeStream.on('error', (err) => {
-      if (cancelled || finished) return;
-      finished = true;
-      rejectPromise(err);
-    });
-
-    writeStream.on('finish', () => {
-      if (cancelled || finished) return;
-      finished = true;
+      if (err) return rejectPromise(err);
+      if (onProgress) {
+        onProgress({ transferred: lastTransferred, total: lastTransferred, speed: 0 });
+      }
       resolvePromise();
     });
-
-    readStream.pipe(writeStream);
 
     return {
       promise,
@@ -334,23 +314,19 @@ class SSHService extends EventEmitter {
         if (cancelled || finished) return;
         cancelled = true;
         this.cancelled = true;
-        readStream.destroy();
-        writeStream.destroy();
-        finished = true;
-        resolvePromise();
+        try { sftp.end(); } catch {}
+        self.sftpClient = null;
       },
       pause() {
         if (!paused && !cancelled && !finished) {
           paused = true;
-          readStream.pause();
         }
       },
       resume() {
         if (paused && !cancelled && !finished) {
           paused = false;
-          readStream.resume();
           lastTime = Date.now();
-          lastTransferred = transferred;
+          lastTransferred = 0;
         }
       },
     };
