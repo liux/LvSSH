@@ -3,7 +3,7 @@
   "version": "0.0.9",
   "description": "LvSSH - 全功能跨平台 SSH 客户端 / Full-featured cross-platform SSH client",
   "author": "liux <wosliuxiang@hotmail.com>",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",

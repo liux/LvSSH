@@ -440,7 +440,7 @@ const App: React.FC = () => {
             <div className="about-desc">{t('app.subtitle')}</div>
             <div className="about-tech"><span>Electron 32</span><span>React 18</span><span>xterm.js 5</span><span>ssh2</span></div>
             <div className="about-info"><div className="about-row"><span>{t('about.platform')}</span><span>{navigator.platform}</span></div></div>
-            <div className="about-footer"><span>MIT License</span><a href="https://github.com/liux/LvSSH" onClick={e => { e.stopPropagation(); }} target="_blank" rel="noopener">github.com/liux/LvSSH</a></div>
+            <div className="about-footer"><span>MIT+No Capture License (MITNC-1.1)</span><a href="https://github.com/liux/LvSSH" onClick={e => { e.stopPropagation(); }} target="_blank" rel="noopener">github.com/liux/LvSSH</a></div>
             <div className="dialog-actions" style={{ justifyContent: 'center' }}><button className="btn btn-primary" onClick={() => setShowAbout(false)}>{t('about.btn.ok')}</button></div>
           </div>
         </div>
